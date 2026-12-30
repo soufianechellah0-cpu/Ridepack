@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>RidePack</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:16px system-ui,sans-serif;background:#111;color:#eee;height:100dvh;display:flex;flex-direction:column}
+input,button{font:inherit;padding:12px;border-radius:10px;border:1px solid #444;background:#222;color:#eee}
+button{cursor:pointer;font-weight:600}
+.go{background:#f60;border-color:#f60;color:#111}
+#join{margin:auto;width:min(340px,90vw);display:flex;flex-direction:column;gap:12px}
+#ride{display:none;flex:1;flex-direction:column;min-height:0}
+#top{display:flex;gap:8px;align-items:center;padding:8px}
+#status{flex:1;font-size:14px}
+#map{flex:1;min-height:0}
+#alert{display:none;background:#c00;color:#fff;padding:10px;font-weight:700}
+#list{max-height:28dvh;overflow:auto}
+.r{display:flex;justify-content:space-between;padding:10px 12px;border-bottom:1px solid #333}
+.warn{color:#fb0}.bad{color:#f55;font-weight:700}
+#bar{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;padding:8px;padding-bottom:max(8px,env(safe-area-inset-bottom))}
+#sos{background:#900}#sos.on{background:#f00}
+</style>
+</head>
+<body>
+<form id="join">
+  <h1>🏍️ RidePack</h1>
+  <input id="name" placeholder="Your name" maxlength="20" required>
+  <input id="code" placeholder="Ride code (empty = new ride)" maxlength="6" autocapitalize="characters">
+  <button class="go">Start / Join ride</button>
+  <small>Your live location is visible to everyone who has the ride code. Keep this screen open while riding, with the phone mounted.</small>
+</form>
+<div id="ride">
+  <div id="top"><div id="status">Connecting…</div><button id="invite">Invite</button><button id="leave">Leave</button></div>
+  <div id="alert"></div>
+  <div id="map"></div>
+  <div id="list"></div>
+  <div id="bar"><button id="meet">📍 Meet here</button><button id="fit">Show all</button><button id="sos">SOS</button></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const BEHIND = 1000; // metres from the leader before a rider is flagged
+const STALE = 60;    // seconds without GPS before a rider is flagged
+const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } },
+                set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+const id = store.get('id') || Array.from(crypto.getRandomValues(new Uint8Array(12)), b => (b % 36).toString(36)).join('');
+store.set('id', id);
+let code, name, ws, map, watch, pos, sos = false, left = false, state = { riders: [] }, fitted = false, lastAlert = '';
+const marks = {}; let meetMark;
+
+$('name').value = store.get('name') || '';
+$('code').value = new URLSearchParams(location.search).get('ride') || '';
+
+$('join').onsubmit = e => {
+  e.preventDefault();
+  name = $('name').value.trim();
+  if (!name) return;
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  code = $('code').value.trim().toUpperCase() ||
+    Array.from(crypto.getRandomValues(new Uint8Array(6)), b => abc[b % 32]).join('');
+  if (!/^[A-Z0-9]{6}$/.test(code)) return alert('A ride code is 6 letters or numbers');
+  store.set('name', name);
+  history.replaceState(0, '', '?ride=' + code);
+  $('join').style.display = 'none'; $('ride').style.display = 'flex';
+  map = L.map('map').setView([31.8, -7], 5);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 19 }).addTo(map);
+  connect(); gps(); wake();
+};
+
+const send = m => ws && ws.readyState === 1 && ws.send(JSON.stringify(m));
+const sendPos = () => pos && send({ type: 'pos', ...pos });
+
+function connect() {
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+  ws.onopen = () => { send({ type: 'join', code, id, name }); sendPos(); if (sos) send({ type: 'sos', on: true }); status(); };
+  ws.onmessage = e => { state = JSON.parse(e.data); render(); };
+  ws.onclose = () => { if (!left) { status(); setTimeout(connect, 3000); } };
+}
+
+function status(gpsError) {
+  const ok = ws && ws.readyState === 1;
+  $('status').textContent = `Ride ${code} · ` + (!ok ? '⚠️ No connection, retrying' : gpsError || (pos ? 'Sharing location' : 'Waiting for GPS'));
+}
+
+function gps() {
+  if (!navigator.geolocation) return status('⚠️ No GPS on this device');
+  let fixAt = 0;
+  watch = navigator.geolocation.watchPosition(p => {
+    pos = { lat: p.coords.latitude, lng: p.coords.longitude };
+    if (Date.now() - fixAt > 3000) { fixAt = Date.now(); sendPos(); }
+    status();
+  }, err => status(err.code === 1 ? '⚠️ Allow location access' : '⚠️ GPS signal lost'), { enableHighAccuracy: true, maximumAge: 5000 });
+}
+// A parked phone may report no movement, so confirm the position while GPS still answers
+setInterval(() => { if (!left && code && !document.hidden) navigator.geolocation?.getCurrentPosition(p => {
+  pos = { lat: p.coords.latitude, lng: p.coords.longitude }; sendPos();
+}, () => {}, { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }); }, 20000);
+
+async function wake() { try { await navigator.wakeLock.request('screen'); } catch {} }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && code && !left) wake(); });
+
+const km = d => d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km';
+const el = (text, cls) => { const s = document.createElement('span'); s.textContent = text; if (cls) s.className = cls; return s; };
+
+function render() {
+  const leader = state.riders.find(r => r.leader && r.lat != null);
+  const alerts = [], seen = {};
+  $('list').replaceChildren(...state.riders.map(r => {
+    const me = r.id === id;
+    const far = leader && r.lat != null && !r.leader ? map.distance([r.lat, r.lng], [leader.lat, leader.lng]) : null;
+    const lost = !r.online || r.age > STALE;
+    let text = r.lat == null ? 'No GPS yet' : lost ? `Signal lost (${r.age}s ago)` : r.leader ? 'Leader' : far != null ? km(far) + ' from leader' : 'Online';
+    let cls = lost ? 'warn' : '';
+    if (far > BEHIND) { cls = 'bad'; if (!me) alerts.push(`${r.name} is ${km(far)} from the leader`); }
+    if (lost && !me && r.lat != null) alerts.push(`${r.name}: signal lost`);
+    if (r.sos) { text = '🆘 SOS · ' + text; cls = 'bad'; alerts.unshift(`🆘 ${r.name} needs help`); }
+    if (r.lat != null) {
+      seen[r.id] = 1;
+      const color = r.sos ? '#e00' : lost ? '#999' : me ? '#06f' : r.leader ? '#f60' : '#093';
+      const m = marks[r.id] || (marks[r.id] = L.circleMarker([r.lat, r.lng], { radius: 10, weight: 3 }).addTo(map)
+        .bindTooltip(el(r.name), { permanent: true, direction: 'top' }));
+      m.setLatLng([r.lat, r.lng]).setStyle({ color: '#fff', fillColor: color, fillOpacity: 1 });
+      m.setTooltipContent(el(r.name));
+    }
+    const row = document.createElement('div'); row.className = 'r';
+    row.append(el(r.name + (me ? ' (you)' : '')), el(text, cls));
+    row.onclick = () => r.lat != null && map.setView([r.lat, r.lng], 16);
+    return row;
+  }));
+  for (const k in marks) if (!seen[k]) { marks[k].remove(); delete marks[k]; }
+  if (meetMark) { meetMark.remove(); meetMark = null; }
+  if (state.meet) {
+    meetMark = L.marker([state.meet.lat, state.meet.lng]).addTo(map);
+    const a = document.createElement('a');
+    a.href = `https://www.google.com/maps/dir/?api=1&destination=${state.meet.lat},${state.meet.lng}`;
+    a.target = '_blank'; a.textContent = 'Meeting point: navigate';
+    meetMark.bindPopup(a);
+  }
+  $('alert').style.display = alerts.length ? 'block' : 'none';
+  $('alert').textContent = alerts.join(' · ');
+  const key = state.riders.filter(r => r.sos && r.id !== id).map(r => r.id).join();
+  if (key && key !== lastAlert) navigator.vibrate?.([500, 200, 500]);
+  lastAlert = key;
+  if (!fitted && state.riders.some(r => r.id === id && r.lat != null)) { fit(); fitted = true; }
+}
+
+function fit() {
+  const pts = state.riders.filter(r => r.lat != null).map(r => [r.lat, r.lng]);
+  if (state.meet) pts.push([state.meet.lat, state.meet.lng]);
+  if (pts.length) map.fitBounds(pts, { padding: [40, 40], maxZoom: 16 });
+}
+$('fit').onclick = fit;
+$('meet').onclick = () => {
+  const c = map.getCenter();
+  if (confirm('Set the meeting point at the centre of the map for everyone?')) send({ type: 'meet', lat: c.lat, lng: c.wrap().lng });
+};
+$('sos').onclick = () => {
+  if (!sos && !confirm('Alert all riders that you need help? This does not call emergency services.')) return;
+  sos = !sos; send({ type: 'sos', on: sos });
+  $('sos').classList.toggle('on', sos); $('sos').textContent = sos ? "I'm OK" : 'SOS';
+};
+$('invite').onclick = async () => {
+  const url = location.origin + '/?ride=' + code;
+  try { if (navigator.share) await navigator.share({ title: 'Join my ride', url });
+        else { await navigator.clipboard.writeText(url); alert('Link copied'); } } catch {}
+};
+$('leave').onclick = () => {
+  if (!confirm('Leave the ride and stop sharing?')) return;
+  left = true; send({ type: 'leave' }); navigator.geolocation.clearWatch(watch);
+  location.href = '/';
+};
+</script>
+</body>
+</html>
