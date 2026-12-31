@@ -2,90 +2,510 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>RidePack</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="theme-color" content="#111111">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <style>
-html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,sans-serif;background:#eeece6}
-#map{position:fixed;inset:0}
-.glass{background:rgba(80,92,105,.72);backdrop-filter:blur(10px);border:1px solid #ffffff55;box-shadow:0 4px 14px #0004;color:#fff}
-button,select{font:700 15px system-ui,sans-serif;color:#fff;border-radius:40px;cursor:pointer}
-header{position:fixed;top:calc(10px + env(safe-area-inset-top));left:11px;right:11px;display:flex;align-items:center;gap:8px;padding:8px 8px 8px 16px;border-radius:40px;font-size:14px}
-header span{flex:1}
-header button,header select{height:44px;min-width:44px}
-option{color:#000}
-.bottom{position:fixed;left:0;right:0;bottom:0}
-.side{display:flex;flex-direction:column;gap:10px;align-items:flex-end;padding:0 10px 10px}
-.side button{width:52px;height:52px;font-size:24px}
-.row{display:flex;gap:8px;margin-top:8px}
-.row button{flex:1;min-height:48px}
-.row .big{min-height:72px;font-size:16px;touch-action:none;user-select:none}
-.panel{border-radius:32px 32px 0 0;padding:12px 12px calc(12px + env(safe-area-inset-bottom));text-align:center;font-weight:700}
-#speed{position:absolute;left:11px;bottom:calc(100% + 10px);width:82px;height:82px;border-radius:50%;border:4px solid #ff7a00;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px}
-#speed b{font-size:28px}
-#toast{position:fixed;top:100px;left:20px;right:20px;text-align:center;padding:12px;border-radius:16px;background:#17202b;color:#fff}
-dialog{border:0;border-radius:24px;padding:24px;text-align:center}
-dialog button{padding:14px 32px;border:0;margin:4px;background:#5d6b7a}
-[hidden]{display:none}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font:16px system-ui,sans-serif;background:#0b0d12;color:#fff;height:100dvh;overflow:hidden;display:flex;flex-direction:column}
+input,button{font:inherit;color:#fff;border:0}
+button{cursor:pointer;font-weight:700;transition:transform .12s}
+button:active{transform:scale(.93)}
+.go{background:linear-gradient(135deg,#ff8a00,#ff3d00);padding:16px;border-radius:16px;box-shadow:0 10px 30px #ff5a0066}
+#join{margin:auto;width:min(360px,90vw);display:flex;flex-direction:column;gap:14px}
+#join h1{font-size:40px;margin:0;text-align:center}
+#join input{padding:16px;border-radius:16px;background:#171a22;border:1px solid #2c313d}
+#join small{color:#9aa3b2;text-align:center}
+#ride{display:none;position:fixed;inset:0}
+#map{position:absolute;inset:0;background:#1b1f27}
+.glass{background:#11141cd9;backdrop-filter:blur(14px);border:1px solid #ffffff1f;box-shadow:0 8px 24px #0006}
+#head{position:absolute;z-index:1000;top:max(10px,env(safe-area-inset-top));left:10px;right:10px;display:flex;flex-direction:column;gap:8px}
+#top{display:flex;gap:8px;align-items:center;padding:8px 8px 8px 16px;border-radius:20px}
+#status{flex:1;font-size:13px}
+#top button{background:#ffffff1a;border-radius:14px;padding:10px 14px}
+#alert{display:none;background:#e11d2eee;padding:12px 16px;border-radius:16px;font-weight:700}
+#side{position:absolute;z-index:999;right:10px;bottom:calc(100% + 12px);display:flex;flex-direction:column;gap:10px}
+.round{width:52px;height:52px;border-radius:50%;font-size:22px}
+.round.on{background:#2563eb}
+#speed{position:absolute;left:10px;bottom:calc(100% + 12px);width:82px;height:82px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;border:3px solid #ff7a00}
+#speed b{font-size:28px;line-height:1}#speed small{font-size:11px;color:#9aa3b2}
+#sheet{position:absolute;z-index:1000;left:0;right:0;bottom:0;border-radius:26px 26px 0 0;padding:6px 12px max(12px,env(safe-area-inset-bottom))}
+#grip{display:block;width:100%;background:none;padding:6px;font-size:13px;color:#9aa3b2}
+#list{max-height:30dvh;overflow:auto;display:none;margin-bottom:8px}#list.open{display:block}
+.r{display:flex;justify-content:space-between;gap:8px;padding:12px;border-radius:14px;background:#ffffff0f;margin-bottom:6px}
+.r{flex-wrap:wrap}.sweep{width:100%;background:#ffffff1f;border-radius:12px;padding:10px}
+.clear{width:100%;background:#16a34a;border-radius:12px;padding:10px}
+#toast{display:none;position:absolute;z-index:1001;left:50%;top:45%;transform:translateX(-50%);padding:10px 16px;border-radius:14px;font-weight:700;white-space:nowrap}
+.warn{color:#fbbf24}.bad{color:#ff8f8f;font-weight:700}
+#quick{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px}
+#quick button{background:#ffffff14;border-radius:14px;padding:10px 4px;font-size:14px}
+#quick button.on{background:#f59e0b;color:#111}
+#bar{display:grid;grid-template-columns:1fr 1.3fr;gap:8px}
+#meet{background:linear-gradient(135deg,#3b82f6,#4f46e5);border-radius:18px;padding:16px}
+#sos{background:linear-gradient(135deg,#ff3b3b,#b00020);border-radius:18px;padding:16px;touch-action:none;user-select:none}
+#sos.holding{animation:hold 1.2s linear forwards}
+#sos.on{animation:pulse 1s infinite}
+@keyframes hold{to{transform:scale(1.08);box-shadow:0 0 0 10px #ff3b3b88}}
+@keyframes pulse{50%{box-shadow:0 0 0 10px #ff3b3b77}}
+.pin{width:40px;height:40px;border-radius:50%;border:3px solid #fff;display:flex;align-items:center;justify-content:center;font-weight:800;color:#fff;box-shadow:0 4px 12px #0008}
+.tag{font-size:11px;font-weight:700;background:#11141ce6;color:#fff;border-radius:8px;padding:2px 7px;white-space:nowrap;position:absolute;top:42px;left:50%;transform:translateX(-50%)}
+.flag{font-size:34px;line-height:40px;filter:drop-shadow(0 3px 4px #0008)}
+.leaflet-pin{background:none;border:0}
+.leaflet-bottom.leaflet-right{display:none}
+.leaflet-top.leaflet-left{top:auto;bottom:0;display:none}
+#credit{position:absolute;z-index:998;left:8px;right:70px;bottom:calc(100% + 100px);font-size:10px;color:#fff;text-shadow:0 0 3px #000}
+select{font:inherit;color:#fff;background:#232734;border:1px solid #2c313d;border-radius:12px;padding:8px}
+#top #status{min-width:0}
+#card,#picker{display:none;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;border-radius:16px}
+#card span,#picker span{flex:1;font-size:14px;font-weight:700}
+#card button,#picker button,#card a{background:#ffffff1f;border-radius:12px;padding:10px 12px;color:#fff;text-decoration:none;font-weight:700;font-size:14px}
+#card button.on,#ok{background:#2563eb!important}
+#ok:disabled{opacity:.4}
+#map,#speed{direction:ltr}
+/* Liquid glass */
+.glass,#sheet::before{background:linear-gradient(135deg,#ffffff38,#ffffff0d 40%,#ffffff05 60%,#ffffff24),#10152280;
+  -webkit-backdrop-filter:blur(18px) saturate(190%) brightness(1.05);backdrop-filter:blur(18px) saturate(190%) brightness(1.05);
+  border:1px solid #ffffff40;box-shadow:inset 1px 1px 1px #ffffff80,inset -1px -1px 1px #ffffff30,inset 0 0 18px #ffffff1c,0 10px 32px #0007}
+/* The sheet's glass sits on its own layer, so the buttons above it can still blur the map */
+#sheet.glass{background:none;backdrop-filter:none;-webkit-backdrop-filter:none;border:0;box-shadow:none}
+#sheet::before{content:'';background-color:#101522b3;position:absolute;inset:0;z-index:-1;border-radius:34px 34px 0 0;pointer-events:none}
+#top{border-radius:30px}#card,#picker,#toast{border-radius:26px}
+#top button,#top select,#card button,#card a,#picker button,#quick button,.r,.sweep{
+  background:linear-gradient(160deg,#ffffff3d,#ffffff12 55%,#ffffff24);border:1px solid #ffffff33;border-radius:999px;box-shadow:inset 0 1px 1px #ffffff70,0 2px 8px #0003}
+.r{border-radius:22px}
+#go,.go,#meet,#sos,#ok,.clear{border-radius:999px;border:1px solid #ffffff55;box-shadow:inset 0 2px 2px #ffffff80,inset 0 -3px 8px #0004,0 8px 24px #0005}
+#meet{background:linear-gradient(160deg,#60a5faee,#4f46e5cc)}
+#sos{background:linear-gradient(160deg,#ff6b6bf2,#c40024e6)}
+#card button.on,.round.on,#quick button.on{background:linear-gradient(160deg,#60a5faee,#2563ebcc)}
+#quick button.on{background:linear-gradient(160deg,#fde68af2,#f59e0bdd);color:#111}
+#alert{border-radius:26px;background:linear-gradient(160deg,#ff5a6ad9,#d0102ab8);-webkit-backdrop-filter:blur(16px) saturate(180%);backdrop-filter:blur(16px) saturate(180%);border:1px solid #ffffff55;box-shadow:inset 0 1px 2px #ffffff90,0 8px 24px #0005}
+#join input,#join select{background:#ffffff14;border:1px solid #ffffff33;border-radius:999px;box-shadow:inset 0 1px 1px #ffffff55}
+#join select option,#top select option{background:#171a22}
+body{background:radial-gradient(circle at 15% 20%,#ff7a0055,transparent 45%),radial-gradient(circle at 90% 75%,#3b82f655,transparent 45%),#0b0d12}
+/* Keeps text readable over a bright day map */
+#top,#card,#picker,#sheet,#speed,.round{text-shadow:0 1px 3px #000a}
+#grip,#speed small{color:#e5e7eb}
+#flash{display:none;position:fixed;inset:0;z-index:5000;pointer-events:none}
+/* red, white, red, white: two flashes in one second */
+#flash.on{display:block;animation:flash 1s steps(1,end) forwards}
+@keyframes flash{0%,50%{background:#ff0000}25%,75%{background:#ffffff}100%{background:transparent}}
 </style>
 </head>
 <body>
-<div id="map"></div>
-<header class="glass"><span>Ride LDETWJ · Demo</span>
-<select class="glass" aria-label="Language"><option>EN</option><option>FR</option><option>AR</option></select>
-<button class="glass" id="share" aria-label="Share ride link">🔗</button>
-<button class="glass" id="leave" aria-label="Leave ride">✕</button></header>
-<div id="toast" role="status" hidden></div>
-<div class="bottom">
-<div class="side">
-<button class="glass" id="sound" aria-label="Sound">🔊</button>
-<button class="glass" id="theme" aria-label="Theme">🌗</button>
-<button class="glass" id="riders" aria-label="Riders">👥</button>
-<button class="glass" id="center" aria-label="Recenter or turn map" style="background:#4f86f0">🎯</button>
+<form id="join">
+  <h1>🏍️ RidePack</h1>
+  <select class="lang" aria-label="Language"><option value="en">English</option><option value="fr">Français</option><option value="ar">العربية</option></select>
+  <input id="name" data-ph="name" maxlength="20" required>
+  <input id="code" data-ph="code" maxlength="6" autocapitalize="characters">
+  <button class="go" data-t="start"></button>
+  <small data-t="privacy"></small>
+</form>
+<div id="ride">
+  <div id="flash"></div>
+  <div id="map"></div>
+  <div id="toast" class="glass"></div>
+  <div id="head">
+    <div id="top" class="glass"><div id="status"></div><select class="lang" aria-label="Language"><option value="en">EN</option><option value="fr">FR</option><option value="ar">عربي</option></select><button id="invite">🔗</button><button id="leave">✕</button></div>
+    <div id="alert"></div>
+    <div id="picker" class="glass"><span data-t="tap"></span><button id="ok" disabled>✓</button><button id="no">✕</button></div>
+    <div id="card" class="glass"><span id="info"></span><button id="route" data-t="route"></button><a id="gmaps" target="_blank" rel="noopener">Google Maps</a><button id="clear">🗑️</button></div>
+  </div>
+  <div id="sheet" class="glass">
+    <div id="speed" class="glass"><b id="kmh">0</b><small>km/h</small></div>
+    <div id="side">
+      <button id="voice" class="round glass" aria-label="Voice alerts">🔊</button>
+      <button id="theme" class="round glass" aria-label="Day or night map">🌓</button>
+      <button id="fit" class="round glass" aria-label="Show all riders">👥</button>
+      <button id="follow" class="round glass on" aria-label="Follow me">🎯</button>
+    </div>
+    <div id="credit">OpenFreeMap © OpenMapTiles · Data © OpenStreetMap</div>
+    <button id="grip">▲ Riders</button>
+    <div id="list"></div>
+    <div id="quick"><button data-s="fuel"></button><button data-s="break"></button><button data-s="problem"></button></div>
+    <div id="bar"><button id="meet" data-t="meet"></button><button id="sos"></button></div>
+  </div>
 </div>
-<div style="position:relative">
-<div id="speed" class="glass"><b>0</b>km/h</div>
-<div class="panel glass">▲ Riders (1)
-<div class="row"><button class="glass msg">⛽ Fuel</button><button class="glass msg">☕ Break</button><button class="glass msg">🔧 Problem</button></div>
-<div class="row"><button class="big glass" id="meet" style="background:#4a6fdc">📍 Meeting point</button><button class="big glass" id="sos" style="background:#d93448">Hold for SOS</button></div>
-</div></div></div>
-<dialog id="ask"><h2>Leave ride?</h2><form method="dialog"><button value="stay">Stay</button><button value="leave" style="background:#c81e35">Leave</button></form></dialog>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js"></script>
 <script>
 const $ = id => document.getElementById(id);
-let timer, map, marker, pos = [-6.66, 34.256], heading = 0, headingUp = false;
-function toast(text){ const t=$('toast'); t.textContent=text; t.hidden=false; clearTimeout(t.timer); t.timer=setTimeout(()=>t.hidden=true,2500); }
-
-if (window.maplibregl) {
-  map = new maplibregl.Map({container:'map', style:'https://tiles.openfreemap.org/styles/liberty', center:pos, zoom:15});
-  marker = new maplibregl.Marker({color:'#0a66ff'}).setLngLat(pos).addTo(map);
-} else toast('Map could not load. Check your connection.');
-
-navigator.geolocation?.watchPosition(({coords:c}) => {
-  pos = [c.longitude, c.latitude];
-  $('speed').firstChild.textContent = Math.round((c.speed || 0) * 3.6);
-  if (Number.isFinite(c.heading)) heading = c.heading;
-  marker?.setLngLat(pos);
-  map?.easeTo({center:pos, bearing: headingUp ? heading : 0});
-}, () => toast('Location is off'), {enableHighAccuracy:true});
-
-addEventListener('deviceorientationabsolute', e => {
-  if (headingUp && e.alpha !== null && Number($('speed').firstChild.textContent) < 8)
-    map?.setBearing((360 - e.alpha) % 360);
-});
-
-$('center').onclick = () => {
-  headingUp = !headingUp;
-  map?.easeTo({center:pos, bearing: headingUp ? heading : 0});
-  toast(headingUp ? 'Map turns with you' : 'North up');
+const BEHIND = 1000; // metres from the leader before a rider is flagged
+const SWEEP_BEHIND = 3000; // the sweep rides last on purpose, so allow more
+const STOPPED = 180;       // seconds without moving, while the leader rides on
+const STALE = 60;    // seconds without GPS before a rider is flagged
+const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } },
+                set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+const id = store.get('id') || Array.from(crypto.getRandomValues(new Uint8Array(12)), b => (b % 36).toString(36)).join('');
+store.set('id', id);
+let code, name, ws, map, watch, pos, sos = false, left = false, state = { riders: [] }, lastAlert = '', following = true, myStatus = null, layer, night = store.get('night') !== '0';
+const T = {
+  en: { name: 'Your name', code: 'Ride code (empty = new ride)', start: 'Start / Join ride',
+    privacy: 'Your live location is visible to everyone who has the ride code. Keep this screen open while riding, with the phone mounted.',
+    ride: 'Ride', offline: '⚠️ No connection, retrying', sharing: 'Sharing location', waiting: 'Waiting for GPS', nogps: '⚠️ No GPS on this device', allow: '⚠️ Allow location access', gpslost: '⚠️ GPS signal lost',
+    fuel: '⛽ Needs fuel', break: '☕ Taking a break', problem: '🔧 Has a problem', qfuel: '⛽ Fuel', qbreak: '☕ Break', qproblem: '🔧 Problem',
+    meet: '📍 Meeting point', sos: 'Hold for SOS', ok: "I'm OK", riders: 'Riders', you: 'you', nofix: 'No GPS yet', lostago: 'Signal lost ({s}s ago)', leader: 'Leader', fromlead: '{d} from leader', online: 'Online',
+    abehind: '{n} is {d} behind the leader', alost: '{n}: signal lost', asos: '🆘 {n} needs help', ameet: 'New meeting point set',
+    tap: 'Set the meeting point here? Tap elsewhere to move it', route: '🧭 Route', loading: 'Finding route…', noroute: 'Route unavailable, use Google Maps', flag: '🏁 Meeting point', min: 'min (car estimate)',
+    sweep: 'Sweep', mksweep: '🧹 Make sweep (last rider)', unsweep: 'Remove sweep', stopped: 'Stopped {m} min', astopped: '{n} has stopped',
+    resolve: '✓ Cancel problem', resolveq: 'Cancel the alert for {n}? Only after checking they are safe.', cleared: 'The leader cancelled your alert', alone: 'No friends yet. Tap 🔗 to invite',
+    remove: 'Remove the meeting point for everyone?', leave: 'Leave the ride and stop sharing?', badcode: 'A ride code is 6 letters or numbers', copied: 'Link copied', invite: 'Join my ride' },
+  fr: { name: 'Votre nom', code: 'Code de balade (vide = nouvelle)', start: 'Démarrer / Rejoindre',
+    privacy: 'Votre position en direct est visible par toute personne ayant le code. Gardez cet écran ouvert en roulant, téléphone fixé.',
+    ride: 'Balade', offline: '⚠️ Pas de connexion, nouvel essai', sharing: 'Position partagée', waiting: 'Attente du GPS', nogps: '⚠️ Pas de GPS sur cet appareil', allow: '⚠️ Autorisez la localisation', gpslost: '⚠️ Signal GPS perdu',
+    fuel: '⛽ Besoin d’essence', break: '☕ En pause', problem: '🔧 A un problème', qfuel: '⛽ Essence', qbreak: '☕ Pause', qproblem: '🔧 Panne',
+    meet: '📍 Point de rendez-vous', sos: 'Maintenir SOS', ok: 'Tout va bien', riders: 'Motards', you: 'vous', nofix: 'Pas encore de GPS', lostago: 'Signal perdu (il y a {s}s)', leader: 'Chef', fromlead: 'à {d} du chef', online: 'En ligne',
+    abehind: '{n} est à {d} derrière le chef', alost: '{n} : signal perdu', asos: '🆘 {n} a besoin d’aide', ameet: 'Nouveau point de rendez-vous',
+    tap: 'Point ici ? Touchez ailleurs pour le déplacer', route: '🧭 Itinéraire', loading: 'Calcul de l’itinéraire…', noroute: 'Itinéraire indisponible, utilisez Google Maps', flag: '🏁 Rendez-vous', min: 'min (estimation voiture)',
+    sweep: 'Serre-file', mksweep: '🧹 Nommer serre-file', unsweep: 'Retirer le serre-file', stopped: 'Arrêté depuis {m} min', astopped: '{n} s’est arrêté',
+    resolve: '✓ Annuler le problème', resolveq: 'Annuler l’alerte de {n} ? Seulement après avoir vérifié qu’il va bien.', cleared: 'Le chef a annulé votre alerte', alone: 'Pas encore d’amis. Touchez 🔗 pour inviter',
+    remove: 'Supprimer le point pour tout le monde ?', leave: 'Quitter la balade et arrêter le partage ?', badcode: 'Le code comporte 6 lettres ou chiffres', copied: 'Lien copié', invite: 'Rejoins ma balade' },
+  ar: { name: 'اسمك', code: 'رمز الرحلة (فارغ = رحلة جديدة)', start: 'ابدأ / انضم للرحلة',
+    privacy: 'موقعك المباشر يظهر لكل من لديه رمز الرحلة. أبقِ الشاشة مفتوحة أثناء القيادة مع تثبيت الهاتف.',
+    ride: 'الرحلة', offline: '⚠️ لا يوجد اتصال، جارٍ المحاولة', sharing: 'يتم مشاركة موقعك', waiting: 'في انتظار GPS', nogps: '⚠️ لا يوجد GPS في هذا الجهاز', allow: '⚠️ اسمح بالوصول إلى الموقع', gpslost: '⚠️ انقطعت إشارة GPS',
+    fuel: '⛽ يحتاج إلى وقود', break: '☕ في استراحة', problem: '🔧 لديه مشكلة', qfuel: '⛽ وقود', qbreak: '☕ استراحة', qproblem: '🔧 عطل',
+    meet: '📍 نقطة التجمع', sos: 'اضغط مطولاً SOS', ok: 'أنا بخير', riders: 'الدراجون', you: 'أنت', nofix: 'لا يوجد GPS بعد', lostago: 'انقطعت الإشارة (منذ {s} ث)', leader: 'القائد', fromlead: 'على بعد {d} من القائد', online: 'متصل',
+    abehind: '{n} متأخر عن القائد بمسافة {d}', alost: '{n}: انقطعت الإشارة', asos: '🆘 {n} يحتاج إلى المساعدة', ameet: 'تم تحديد نقطة تجمع جديدة',
+    tap: 'نقطة التجمع هنا؟ المس مكاناً آخر لتغييرها', route: '🧭 المسار', loading: 'جارٍ حساب المسار…', noroute: 'المسار غير متاح، استعمل خرائط Google', flag: '🏁 نقطة التجمع', min: 'دقيقة (تقدير بالسيارة)',
+    sweep: 'الدراج الأخير', mksweep: '🧹 تعيينه دراجاً أخيراً', unsweep: 'إلغاء دور الأخير', stopped: 'متوقف منذ {m} د', astopped: '{n} توقف',
+    resolve: '✓ إلغاء المشكلة', resolveq: 'إلغاء تنبيه {n}؟ فقط بعد التأكد من سلامته.', cleared: 'قام القائد بإلغاء تنبيهك', alone: 'لا يوجد أصدقاء بعد. المس 🔗 للدعوة',
+    remove: 'حذف نقطة التجمع للجميع؟', leave: 'مغادرة الرحلة وإيقاف المشاركة؟', badcode: 'رمز الرحلة من 6 أحرف أو أرقام', copied: 'تم نسخ الرابط', invite: 'انضم إلى رحلتي' }
 };
-$('leave').onclick = () => { $('ask').returnValue=''; $('ask').showModal(); };
-$('ask').onclose = () => { if ($('ask').returnValue === 'leave') toast('Demo: you left the ride'); };
-document.querySelectorAll('.msg,#meet').forEach(b => b.onclick = () => toast('Demo: nothing was sent to riders'));
-['share','sound','theme','riders'].forEach(id => $(id).onclick = () => toast('Not connected yet'));
-const sos = $('sos');
-sos.onpointerdown = () => timer = setTimeout(() => toast('Demo only: NO SOS was sent'), 1500);
-sos.onpointerup = sos.onpointerleave = sos.onpointercancel = () => clearTimeout(timer);
+const ICON = { fuel: '⛽', break: '☕', problem: '🔧' };
+let lang = store.get('lang') || (navigator.language || 'en').slice(0, 2);
+if (!T[lang]) lang = 'en';
+const t = (k, v = {}) => T[lang][k].replace(/\{(\w)\}/g, (_, x) => v[x]);
+let voiceOn = store.get('voice') !== '0', said = new Set(), behind = new Set(), meetKey = '';
+let picking = false, draft, draftMark, routing = false, routeLine, routeAt = 0, routeInfo = '', gpsNote;
+function speak(text) {
+  if (!voiceOn || !window.speechSynthesis) return;
+  const u = new SpeechSynthesisUtterance(text.replace(/\p{Extended_Pictographic}/gu, ''));
+  u.lang = { en: 'en-US', fr: 'fr-FR', ar: 'ar-SA' }[lang];
+  speechSynthesis.speak(u);
+}
+const marks = {}; let meetMark;
+
+$('name').value = store.get('name') || '';
+$('code').value = new URLSearchParams(location.search).get('ride') || '';
+
+$('join').onsubmit = e => {
+  e.preventDefault();
+  name = $('name').value.trim();
+  if (!name) return;
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  code = $('code').value.trim().toUpperCase() ||
+    Array.from(crypto.getRandomValues(new Uint8Array(6)), b => abc[b % 32]).join('');
+  if (!/^[A-Z0-9]{6}$/.test(code)) return alert(t('badcode'));
+  speak(' '); // phones only allow speech after a tap
+  store.set('name', name);
+  history.replaceState(0, '', '?ride=' + code);
+  $('join').style.display = 'none'; $('ride').style.display = 'flex';
+  map = L.map('map').setView([31.8, -7], 5);
+  drawMap();
+  map.on('dragstart', () => setFollow(false));
+  const place = latlng => {
+    draft = latlng.wrap(); $('ok').disabled = false;
+    if (draftMark) draftMark.setLatLng(draft); else draftMark = L.marker(draft, { icon: flag() }).addTo(map);
+  };
+  map.on('click', e => picking && place(e.latlng));
+  // Press and hold anywhere on the map (right-click on a computer)
+  const hold = latlng => { if (!picking) setPicking(true); place(latlng); navigator.vibrate?.(50); };
+  map.on('contextmenu', e => hold(e.latlng));
+  // Own long-press timer, so it works on phones that do not send 'contextmenu'
+  const box = map.getContainer();
+  let timer, start;
+  const cancel = () => clearTimeout(timer);
+  box.addEventListener('pointerdown', e => {
+    cancel();
+    if (!e.isPrimary || e.button) return;
+    start = e;
+    timer = setTimeout(() => hold(map.mouseEventToLatLng(start)), 600);
+  }, true);
+  box.addEventListener('pointermove', e => { if (start && Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) > 10) cancel(); }, true);
+  for (const type of ['pointerup', 'pointercancel']) box.addEventListener(type, cancel, true);
+  map.on('zoomstart dragstart', cancel);
+  connect(); gps(); wake();
+};
+
+// Modern vector map, with the plain OpenStreetMap tiles as a fallback
+function drawMap() {
+  if (layer) layer.remove();
+  const plain = () => { layer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map); $('credit').textContent = '© OpenStreetMap'; };
+  try {
+    layer = L.maplibreGL({ style: 'https://tiles.openfreemap.org/styles/' + (night ? 'dark' : 'liberty') }).addTo(map);
+    const gl = layer.getMaplibreMap(), mine = layer;
+    let ready = false;
+    gl.once('styledata', () => (ready = true));
+    setTimeout(() => { if (!ready && layer === mine) { mine.remove(); plain(); } }, 8000);
+  } catch { layer = null; plain(); }
+}
+
+const send = m => ws && ws.readyState === 1 && ws.send(JSON.stringify(m));
+const sendPos = () => pos && send({ type: 'pos', ...pos });
+
+function connect() {
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+  ws.onopen = () => { send({ type: 'join', code, id, name }); sendPos(); if (sos) send({ type: 'sos', on: true }); if (myStatus) send({ type: 'status', value: myStatus }); status(); };
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.type === 'resolved') return resolved();
+    state = m; render();
+  };
+  ws.onclose = () => { if (!left) { status(); setTimeout(connect, 3000); } };
+}
+
+function status(note) {
+  gpsNote = note;
+  const ok = ws && ws.readyState === 1;
+  $('status').textContent = `${t('ride')} ${code} · ` + (!ok ? t('offline') : note ? t(note) : t(pos ? 'sharing' : 'waiting'));
+}
+
+// GPS wobbles by several metres even when parked: skip vague fixes and tiny moves
+function steady(c) {
+  if (pos && (c.accuracy > 50 || L.latLng(pos.lat, pos.lng).distanceTo([c.latitude, c.longitude]) < Math.max(10, c.accuracy / 2))) return false;
+  pos = { lat: c.latitude, lng: c.longitude };
+  return true;
+}
+// Average the speed, treat walking-pace noise as stopped and refresh at most every 1.5 s
+let avg = 0, shownAt = 0;
+function speed(c) {
+  const v = c.accuracy > 50 ? avg : (c.speed || 0) * 3.6;
+  avg = v < 4 ? 0 : avg ? avg * 0.6 + v * 0.4 : v;
+  if (avg && Date.now() - shownAt < 1500) return;
+  shownAt = Date.now();
+  $('kmh').textContent = Math.round(avg);
+}
+
+function gps() {
+  if (!navigator.geolocation) return status('nogps');
+  let fixAt = 0;
+  watch = navigator.geolocation.watchPosition(p => {
+    speed(p.coords);
+    if (!steady(p.coords)) return status();
+    if (following) map.setView([pos.lat, pos.lng], Math.max(map.getZoom(), 15));
+    if (Date.now() - fixAt > 3000) { fixAt = Date.now(); sendPos(); }
+    status();
+  }, err => status(err.code === 1 ? 'allow' : 'gpslost'), { enableHighAccuracy: true, maximumAge: 5000 });
+}
+// A parked phone may report no movement, so confirm the position while GPS still answers
+setInterval(() => { if (!left && code && !document.hidden) navigator.geolocation?.getCurrentPosition(p => {
+  if (p.coords.accuracy <= 50 || !pos) steady(p.coords);
+  sendPos();
+}, () => {}, { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }); }, 20000);
+
+async function wake() { try { await navigator.wakeLock.request('screen'); } catch {} }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && code && !left) wake(); });
+
+const km = d => d < 975 ? Math.round(d / 50) * 50 + ' m' : (d / 1000).toFixed(1) + ' km';
+const el = (text, cls) => { const s = document.createElement('span'); s.textContent = text; if (cls) s.className = cls; return s; };
+
+const flag = () => L.divIcon({ className: 'leaflet-pin', html: el('🏁', 'flag'), iconSize: [40, 40], iconAnchor: [8, 36] });
+
+function render() {
+  const leader = state.riders.find(r => r.leader && r.lat != null);
+  const alerts = [], seen = {};
+  const add = (key, text, first) => alerts[first ? 'unshift' : 'push']({ key, text });
+  $('list').replaceChildren(...state.riders.map(r => {
+    const me = r.id === id;
+    const far = leader && r.lat != null && !r.leader ? map.distance([r.lat, r.lng], [leader.lat, leader.lng]) : null;
+    const lost = !r.online || r.age > STALE;
+    // Flag above BEHIND, clear only well below it, so the voice does not repeat at the boundary
+    const limit = r.sweep ? SWEEP_BEHIND : BEHIND;
+    if (far > limit) behind.add(r.id); else if (far == null || far < limit * 0.8) behind.delete(r.id);
+    let text = r.lat == null ? t('nofix') : lost ? t('lostago', { s: r.age }) : r.leader ? t('leader') : far != null ? t('fromlead', { d: km(far) }) : t('online');
+    let cls = lost ? 'warn' : '';
+    if (ICON[r.status]) { text = t(r.status) + ' · ' + text; cls = 'warn'; if (!me) add(r.status + r.id, `${r.name}: ${t(r.status)}`); }
+    if (behind.has(r.id)) { cls = 'bad'; if (!me) add('far' + r.id, t('abehind', { n: r.name, d: km(far) })); }
+    // Only while the leader is moving: a whole-group stop is not an alarm
+    if (!lost && !r.leader && !r.status && leader && leader.still < 60 && r.still > STOPPED) {
+      text = t('stopped', { m: Math.floor(r.still / 60) }) + ' · ' + text; cls = 'bad';
+      if (!me) add('stop' + r.id, t('astopped', { n: r.name }));
+    }
+    if (r.sweep) text = '🧹 ' + t('sweep') + ' · ' + text;
+    if (lost && !me && r.lat != null) add('lost' + r.id, t('alost', { n: r.name }));
+    if (r.sos) { text = '🆘 SOS · ' + text; cls = 'bad'; if (!me) add('sos' + r.id, t('asos', { n: r.name }), true); }
+    if (r.lat != null) {
+      seen[r.id] = 1;
+      const color = r.sos ? '#e00' : lost ? '#999' : me ? '#06f' : r.leader ? '#f60' : '#093';
+      const pin = el(r.sos ? '🆘' : ICON[r.status] || (r.name[0] || '?').toUpperCase(), 'pin');
+      pin.style.background = color;
+      const box = document.createElement('div'); box.append(pin, el((r.leader ? '⭐ ' : r.sweep ? '🧹 ' : '') + r.name, 'tag'));
+      const icon = L.divIcon({ className: 'leaflet-pin', html: box, iconSize: [40, 40], iconAnchor: [20, 20] });
+      const m = marks[r.id] || (marks[r.id] = L.marker([r.lat, r.lng], { icon }).addTo(map));
+      m.setLatLng([r.lat, r.lng]).setIcon(icon);
+    }
+    const row = document.createElement('div'); row.className = 'r';
+    row.append(el(r.name + (me ? ` (${t('you')})` : '')), el(text, cls));
+    if (!me && (r.sos || r.status) && state.riders.some(x => x.id === id && x.leader)) {
+      const b = document.createElement('button');
+      b.className = 'clear'; b.textContent = t('resolve');
+      b.onclick = e => { e.stopPropagation(); if (confirm(t('resolveq', { n: r.name }))) send({ type: 'resolve', rider: r.id }); };
+      row.append(b);
+    }
+    if (!me && state.riders.some(x => x.id === id && x.leader)) {
+      const b = document.createElement('button');
+      b.className = 'sweep'; b.textContent = t(r.sweep ? 'unsweep' : 'mksweep');
+      b.onclick = e => { e.stopPropagation(); send({ type: 'sweep', rider: r.id }); };
+      row.append(b);
+    }
+    row.onclick = () => { if (r.lat != null) { setFollow(false); map.setView([r.lat, r.lng], 16); } };
+    return row;
+  }));
+  for (const k in marks) if (!seen[k]) { marks[k].remove(); delete marks[k]; }
+
+  const key = state.meet ? state.meet.lat + ',' + state.meet.lng : '';
+  if (key !== meetKey) {
+    meetKey = key; routeAt = 0; routeInfo = '';
+    meetMark?.remove(); meetMark = null; routeLine?.remove(); routeLine = null;
+    if (state.meet) {
+      meetMark = L.marker([state.meet.lat, state.meet.lng], { icon: flag() }).addTo(map);
+      $('gmaps').href = `https://www.google.com/maps/dir/?api=1&destination=${key}`;
+      speak(t('ameet'));
+      if (routing) getRoute();
+    } else setRouting(false);
+  }
+  card();
+
+  $('alert').style.display = alerts.length ? 'block' : 'none';
+  $('alert').textContent = alerts.map(a => a.text).join(' · ');
+  for (const a of alerts) if (!said.has(a.key)) { speak(a.text); if (a.key.startsWith('sos')) { flash(); navigator.vibrate?.([500, 200, 500]); } }
+  said = new Set(alerts.map(a => a.key));
+  $('grip').textContent = `${$('list').classList.contains('open') ? '▼' : '▲'} ${t('riders')} (${state.riders.length})`;
+}
+
+function flash() {
+  const f = $('flash');
+  f.classList.remove('on'); void f.offsetWidth; // restart if it is already running
+  f.classList.add('on');
+  f.onanimationend = () => f.classList.remove('on');
+}
+
+function card() {
+  $('card').style.display = state.meet && !picking ? 'flex' : 'none';
+  $('info').textContent = routeInfo ? (T[lang][routeInfo] || routeInfo) : t('flag');
+}
+function setRouting(on) {
+  routing = on; $('route').classList.toggle('on', on);
+  if (!on) { routeLine?.remove(); routeLine = null; routeInfo = ''; routeAt = 0; }
+}
+// Road route from OpenStreetMap's free demo router (OSRM)
+async function getRoute() {
+  const meet = state.meet, asked = meetKey;
+  if (!meet || !pos) { routeInfo = 'waiting'; return card(); }
+  routeAt = Date.now();
+  if (!routeLine) { routeInfo = 'loading'; card(); }
+  try {
+    const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${pos.lng},${pos.lat};${meet.lng},${meet.lat}?overview=full&geometries=geojson`, { signal: AbortSignal.timeout(10000) });
+    const r = (await res.json()).routes[0];
+    if (!routing || asked !== meetKey) return;
+    const line = r.geometry.coordinates.map(c => [c[1], c[0]]);
+    const first = !routeLine;
+    routeLine?.remove();
+    routeLine = L.polyline(line, { color: '#3b82f6', weight: 7, opacity: .9 }).addTo(map);
+    routeInfo = `${km(r.distance)} · ${Math.max(1, Math.round(r.duration / 60))} ${t('min')}`;
+    if (first) { setFollow(false); map.fitBounds(line, { paddingTopLeft: [30, 190], paddingBottomRight: [30, 230] }); }
+  } catch { if (routing && asked === meetKey) routeInfo = 'noroute'; }
+  card();
+}
+setInterval(() => { if (routing && !document.hidden && Date.now() - routeAt > 60000) getRoute(); }, 5000);
+
+function fit() {
+  const pts = state.riders.filter(r => r.lat != null).map(r => [r.lat, r.lng]);
+  if (state.meet) pts.push([state.meet.lat, state.meet.lng]);
+  if (pts.length) map.fitBounds(pts, { paddingTopLeft: [50, $('head').offsetHeight + 40], paddingBottomRight: [80, $('sheet').offsetHeight + 40], maxZoom: 16 });
+}
+function resolved() {
+  myStatus = null; send({ type: 'status', value: null });
+  document.querySelectorAll('#quick button').forEach(x => x.classList.remove('on'));
+  if (sos) setSos(false);
+  toast(t('cleared')); speak(t('cleared'));
+}
+function setFollow(on) {
+  following = on; $('follow').classList.toggle('on', on);
+  if (on && pos) map.setView([pos.lat, pos.lng], 16);
+}
+$('follow').onclick = () => setFollow(!following);
+// Friends button: show everyone on the map, clear of the panels, and open the rider list
+let toastTimer;
+function toast(text) {
+  $('toast').textContent = text; $('toast').style.display = 'block';
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => ($('toast').style.display = 'none'), 2500);
+}
+$('fit').onclick = () => {
+  setFollow(false);
+  const open = $('list').classList.toggle('open');
+  render();
+  if (!open) return;
+  if (state.riders.length < 2) toast(t('alone'));
+  fit();
+};
+$('theme').onclick = () => { night = !night; store.set('night', night ? '1' : '0'); drawMap(); };
+$('grip').onclick = () => { $('list').classList.toggle('open'); render(); };
+for (const b of document.querySelectorAll('#quick button')) b.onclick = () => {
+  myStatus = myStatus === b.dataset.s ? null : b.dataset.s;
+  document.querySelectorAll('#quick button').forEach(x => x.classList.toggle('on', x.dataset.s === myStatus));
+  send({ type: 'status', value: myStatus });
+};
+function setPicking(on) {
+  picking = on; draft = null; draftMark?.remove(); draftMark = null;
+  $('picker').style.display = on ? 'flex' : 'none'; $('ok').disabled = true;
+  if (on) setFollow(false);
+  card();
+}
+$('meet').onclick = () => setPicking(!picking);
+$('no').onclick = () => setPicking(false);
+$('ok').onclick = () => { if (draft) send({ type: 'meet', lat: draft.lat, lng: draft.lng }); setPicking(false); };
+$('route').onclick = () => { setRouting(!routing); if (routing) getRoute(); else card(); };
+$('clear').onclick = () => { if (confirm(t('remove'))) send({ type: 'meet' }); };
+$('voice').onclick = () => {
+  voiceOn = !voiceOn; store.set('voice', voiceOn ? '1' : '0'); $('voice').textContent = voiceOn ? '🔊' : '🔇';
+  if (!voiceOn) window.speechSynthesis?.cancel();
+};
+$('voice').textContent = voiceOn ? '🔊' : '🔇';
+
+function applyLang() {
+  document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  for (const e of document.querySelectorAll('[data-t]')) e.textContent = t(e.dataset.t);
+  for (const e of document.querySelectorAll('[data-ph]')) e.placeholder = t(e.dataset.ph);
+  for (const e of document.querySelectorAll('#quick button')) e.textContent = t('q' + e.dataset.s);
+  for (const e of document.querySelectorAll('.lang')) e.value = lang;
+  $('sos').textContent = t(sos ? 'ok' : 'sos');
+  if (code) { status(gpsNote); if (routing) { routeAt = 0; } render(); }
+}
+for (const s of document.querySelectorAll('.lang')) s.onchange = () => { lang = s.value; store.set('lang', lang); applyLang(); };
+applyLang();
+// SOS needs a 1.2 second hold, so a bump or a glove brush does not trigger it
+let holdTimer;
+const setSos = on => {
+  sos = on; send({ type: 'sos', on });
+  $('sos').classList.toggle('on', on); $('sos').textContent = t(on ? 'ok' : 'sos');
+};
+const release = () => { clearTimeout(holdTimer); $('sos').classList.remove('holding'); };
+$('sos').onpointerdown = () => {
+  if (sos) return;
+  $('sos').classList.add('holding');
+  holdTimer = setTimeout(() => { release(); setSos(true); flash(); navigator.vibrate?.(300); }, 1200);
+};
+$('sos').onpointerup = $('sos').onpointerleave = $('sos').onpointercancel = release;
+$('sos').oncontextmenu = e => e.preventDefault();
+let justSet = false;
+$('sos').onclick = () => { if (sos && !justSet) setSos(false); };
+$('sos').addEventListener('pointerdown', () => (justSet = !sos));
+$('invite').onclick = async () => {
+  const url = location.origin + '/?ride=' + code;
+  try { if (navigator.share) await navigator.share({ title: t('invite'), url });
+        else { await navigator.clipboard.writeText(url); alert(t('copied')); } } catch {}
+};
+$('leave').onclick = () => {
+  if (!confirm(t('leave'))) return;
+  left = true; send({ type: 'leave' }); navigator.geolocation.clearWatch(watch);
+  location.href = '/';
+};
 </script>
 </body>
 </html>
