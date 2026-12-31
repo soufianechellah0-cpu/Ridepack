@@ -8,7 +8,6 @@
 <link rel="icon" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <meta name="theme-color" content="#111111">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -55,10 +54,20 @@ button:active{transform:scale(.93)}
 .pin{width:40px;height:40px;border-radius:50%;border:3px solid #fff;display:flex;align-items:center;justify-content:center;font-weight:800;color:#fff;box-shadow:0 4px 12px #0008}
 .tag{font-size:11px;font-weight:700;background:#11141ce6;color:#fff;border-radius:8px;padding:2px 7px;white-space:nowrap;position:absolute;top:42px;left:50%;transform:translateX(-50%)}
 .flag{font-size:34px;line-height:40px;filter:drop-shadow(0 3px 4px #0008)}
-.leaflet-pin{background:none;border:0}
-.leaflet-bottom.leaflet-right{display:none}
-.leaflet-top.leaflet-left{top:auto;bottom:0;display:none}
+.pinbox{width:40px;height:40px}
+.maplibregl-ctrl-bottom-left,.maplibregl-ctrl-bottom-right{display:none}
 #credit{position:absolute;z-index:998;left:8px;right:70px;bottom:calc(100% + 100px);font-size:10px;color:#fff;text-shadow:0 0 3px #000}
+#alert .a{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:2px 0}
+#alert .a button{background:#16a34a;border:1px solid #ffffff88;border-radius:999px;padding:8px 12px;font-size:13px;white-space:nowrap}
+#settings{display:none;position:fixed;inset:0;z-index:3000;background:#0008;align-items:flex-end}
+#settings.open{display:flex}
+#panel{width:100%;max-height:85dvh;overflow:auto;border-radius:30px 30px 0 0;padding:16px 16px max(20px,env(safe-area-inset-bottom));background:#141824f2!important}
+.set{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid #ffffff1a}
+.set input[type=checkbox]{width:26px;height:26px;accent-color:#2563eb}
+.copy{display:flex;gap:8px;align-items:center;margin:8px 0}
+.copy code{flex:1;min-width:0;overflow-wrap:anywhere;background:#0006;border-radius:12px;padding:10px;font-size:13px;direction:ltr;text-align:left}
+.copy button,#close{background:#ffffff26;border-radius:999px;padding:10px 14px}
+#panel p,#panel li{font-size:13px;color:#d1d5db;line-height:1.6}
 select{font:inherit;color:#fff;background:#232734;border:1px solid #2c313d;border-radius:12px;padding:8px}
 #top #status{min-width:0}
 #card,#picker{display:none;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;border-radius:16px}
@@ -110,7 +119,7 @@ body{background:radial-gradient(circle at 15% 20%,#ff7a0055,transparent 45%),rad
   <div id="map"></div>
   <div id="toast" class="glass"></div>
   <div id="head">
-    <div id="top" class="glass"><div id="status"></div><select class="lang" aria-label="Language"><option value="en">EN</option><option value="fr">FR</option><option value="ar">عربي</option></select><button id="invite">🔗</button><button id="leave">✕</button></div>
+    <div id="top" class="glass"><div id="status"></div><button id="gear" aria-label="Settings">⚙️</button><button id="invite">🔗</button><button id="leave">✕</button></div>
     <div id="alert"></div>
     <div id="picker" class="glass"><span data-t="tap"></span><button id="ok" disabled>✓</button><button id="no">✕</button></div>
     <div id="card" class="glass"><span id="info"></span><button id="route" data-t="route"></button><a id="gmaps" target="_blank" rel="noopener">Google Maps</a><button id="clear">🗑️</button></div>
@@ -118,8 +127,6 @@ body{background:radial-gradient(circle at 15% 20%,#ff7a0055,transparent 45%),rad
   <div id="sheet" class="glass">
     <div id="speed" class="glass"><b id="kmh">0</b><small>km/h</small></div>
     <div id="side">
-      <button id="voice" class="round glass" aria-label="Voice alerts">🔊</button>
-      <button id="theme" class="round glass" aria-label="Day or night map">🌓</button>
       <button id="fit" class="round glass" aria-label="Show all riders">👥</button>
       <button id="follow" class="round glass on" aria-label="Follow me">🎯</button>
     </div>
@@ -129,10 +136,27 @@ body{background:radial-gradient(circle at 15% 20%,#ff7a0055,transparent 45%),rad
     <div id="quick"><button data-s="fuel"></button><button data-s="break"></button><button data-s="problem"></button></div>
     <div id="bar"><button id="meet" data-t="meet"></button><button id="sos"></button></div>
   </div>
+  <div id="settings">
+    <div id="panel" class="glass">
+      <div class="set"><b data-t="settings"></b><button id="close">✕</button></div>
+      <label class="set"><span data-t="slang"></span><select class="lang"><option value="en">English</option><option value="fr">Français</option><option value="ar">العربية</option></select></label>
+      <label class="set"><span data-t="svoice"></span><input type="checkbox" id="voice"></label>
+      <label class="set"><span data-t="snight"></span><input type="checkbox" id="night"></label>
+      <label class="set"><span data-t="srotate"></span><input type="checkbox" id="rotate"></label>
+      <label class="set"><span data-t="sflash"></span><input type="checkbox" id="flashon"></label>
+      <label class="set"><span data-t="sgap"></span><select id="gap"><option value="500">500 m</option><option value="1000">1 km</option><option value="2000">2 km</option></select></label>
+      <h3 data-t="bgtitle"></h3>
+      <p data-t="bgintro"></p>
+      <p><b>Server URL</b></p>
+      <div class="copy"><code id="bgurl"></code><button data-copy="bgurl">📋</button></div>
+      <p><b>Device identifier</b></p>
+      <div class="copy"><code id="bgkey"></code><button data-copy="bgkey">📋</button></div>
+      <ol><li data-t="bg1"></li><li data-t="bg2"></li><li data-t="bg3"></li><li data-t="bg4"></li></ol>
+      <p id="bgstate"></p>
+    </div>
+  </div>
 </div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const BEHIND = 1000; // metres from the leader before a rider is flagged
@@ -143,6 +167,10 @@ const store = { get: k => { try { return localStorage.getItem(k); } catch { retu
                 set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
 const id = store.get('id') || Array.from(crypto.getRandomValues(new Uint8Array(12)), b => (b % 36).toString(36)).join('');
 store.set('id', id);
+// Secret for the background tracker: never shared with other riders
+const key = store.get('key') || Array.from(crypto.getRandomValues(new Uint8Array(16)), b => (b % 36).toString(36)).join('');
+store.set('key', key);
+let rotateOn = store.get('rotate') !== '0', flashOn = store.get('flash') !== '0', gapLimit = +store.get('gap') || 1000;
 let code, name, ws, map, watch, pos, sos = false, left = false, state = { riders: [] }, lastAlert = '', following = true, myStatus = null, layer, night = store.get('night') !== '0';
 const T = {
   en: { name: 'Your name', code: 'Ride code (empty = new ride)', start: 'Start / Join ride',
@@ -154,7 +182,8 @@ const T = {
     tap: 'Set the meeting point here? Tap elsewhere to move it', route: '🧭 Route', loading: 'Finding route…', noroute: 'Route unavailable, use Google Maps', flag: '🏁 Meeting point', min: 'min (car estimate)',
     sweep: 'Sweep', mksweep: '🧹 Make sweep (last rider)', unsweep: 'Remove sweep', stopped: 'Stopped {m} min', astopped: '{n} has stopped',
     resolve: '✓ Cancel problem', resolveq: 'Cancel the alert for {n}? Only after checking they are safe.', cleared: 'The leader cancelled your alert', alone: 'No friends yet. Tap 🔗 to invite',
-    remove: 'Remove the meeting point for everyone?', leave: 'Leave the ride and stop sharing?', badcode: 'A ride code is 6 letters or numbers', copied: 'Link copied', invite: 'Join my ride' },
+    remove: 'Remove the meeting point for everyone?', leave: 'Leave the ride and stop sharing?', badcode: 'A ride code is 6 letters or numbers', copied: 'Link copied', invite: 'Join my ride',
+    settings: '⚙️ Settings', slang: 'Language', svoice: 'Voice alerts', snight: 'Night map', srotate: 'Rotate map with my direction', sflash: 'Red flash on SOS', sgap: 'Distance alert', bgtitle: '📡 Background tracking', bgintro: 'A web page cannot send your position while the phone is locked or in another app. The free app Traccar Client can do it for you.', bg1: 'Install Traccar Client from Google Play.', bg2: 'Copy the two values above into its Server URL and Device identifier.', bg3: 'Set accuracy High, distance 0, interval 10, and allow location all the time and unrestricted battery.', bg4: 'Join your ride here first, then switch tracking on. Switch it off after the ride.', bgon: '✅ Background position received {s}s ago', bgoff: 'No background position received yet', copiedv: 'Copied', agap: '📏 {n} is {d} from the last rider ({l})' },
   fr: { name: 'Votre nom', code: 'Code de balade (vide = nouvelle)', start: 'Démarrer / Rejoindre',
     privacy: 'Votre position en direct est visible par toute personne ayant le code. Gardez cet écran ouvert en roulant, téléphone fixé.',
     ride: 'Balade', offline: '⚠️ Pas de connexion, nouvel essai', sharing: 'Position partagée', waiting: 'Attente du GPS', nogps: '⚠️ Pas de GPS sur cet appareil', allow: '⚠️ Autorisez la localisation', gpslost: '⚠️ Signal GPS perdu',
@@ -164,7 +193,8 @@ const T = {
     tap: 'Point ici ? Touchez ailleurs pour le déplacer', route: '🧭 Itinéraire', loading: 'Calcul de l’itinéraire…', noroute: 'Itinéraire indisponible, utilisez Google Maps', flag: '🏁 Rendez-vous', min: 'min (estimation voiture)',
     sweep: 'Serre-file', mksweep: '🧹 Nommer serre-file', unsweep: 'Retirer le serre-file', stopped: 'Arrêté depuis {m} min', astopped: '{n} s’est arrêté',
     resolve: '✓ Annuler le problème', resolveq: 'Annuler l’alerte de {n} ? Seulement après avoir vérifié qu’il va bien.', cleared: 'Le chef a annulé votre alerte', alone: 'Pas encore d’amis. Touchez 🔗 pour inviter',
-    remove: 'Supprimer le point pour tout le monde ?', leave: 'Quitter la balade et arrêter le partage ?', badcode: 'Le code comporte 6 lettres ou chiffres', copied: 'Lien copié', invite: 'Rejoins ma balade' },
+    remove: 'Supprimer le point pour tout le monde ?', leave: 'Quitter la balade et arrêter le partage ?', badcode: 'Le code comporte 6 lettres ou chiffres', copied: 'Lien copié', invite: 'Rejoins ma balade',
+    settings: '⚙️ Réglages', slang: 'Langue', svoice: 'Alertes vocales', snight: 'Carte de nuit', srotate: 'Tourner la carte selon ma direction', sflash: 'Flash rouge SOS', sgap: 'Alerte de distance', bgtitle: '📡 Suivi en arrière-plan', bgintro: 'Une page web ne peut pas envoyer votre position quand le téléphone est verrouillé ou sur une autre appli. L’appli gratuite Traccar Client peut le faire.', bg1: 'Installez Traccar Client depuis Google Play.', bg2: 'Copiez les deux valeurs ci-dessus dans Server URL et Device identifier.', bg3: 'Précision High, distance 0, intervalle 10, localisation « toujours » et batterie sans restriction.', bg4: 'Rejoignez d’abord la balade ici, puis activez le suivi. Désactivez-le après la balade.', bgon: '✅ Position en arrière-plan reçue il y a {s}s', bgoff: 'Aucune position en arrière-plan reçue', copiedv: 'Copié', agap: '📏 {n} est à {d} du dernier motard ({l})' },
   ar: { name: 'اسمك', code: 'رمز الرحلة (فارغ = رحلة جديدة)', start: 'ابدأ / انضم للرحلة',
     privacy: 'موقعك المباشر يظهر لكل من لديه رمز الرحلة. أبقِ الشاشة مفتوحة أثناء القيادة مع تثبيت الهاتف.',
     ride: 'الرحلة', offline: '⚠️ لا يوجد اتصال، جارٍ المحاولة', sharing: 'يتم مشاركة موقعك', waiting: 'في انتظار GPS', nogps: '⚠️ لا يوجد GPS في هذا الجهاز', allow: '⚠️ اسمح بالوصول إلى الموقع', gpslost: '⚠️ انقطعت إشارة GPS',
@@ -174,13 +204,14 @@ const T = {
     tap: 'نقطة التجمع هنا؟ المس مكاناً آخر لتغييرها', route: '🧭 المسار', loading: 'جارٍ حساب المسار…', noroute: 'المسار غير متاح، استعمل خرائط Google', flag: '🏁 نقطة التجمع', min: 'دقيقة (تقدير بالسيارة)',
     sweep: 'الدراج الأخير', mksweep: '🧹 تعيينه دراجاً أخيراً', unsweep: 'إلغاء دور الأخير', stopped: 'متوقف منذ {m} د', astopped: '{n} توقف',
     resolve: '✓ إلغاء المشكلة', resolveq: 'إلغاء تنبيه {n}؟ فقط بعد التأكد من سلامته.', cleared: 'قام القائد بإلغاء تنبيهك', alone: 'لا يوجد أصدقاء بعد. المس 🔗 للدعوة',
-    remove: 'حذف نقطة التجمع للجميع؟', leave: 'مغادرة الرحلة وإيقاف المشاركة؟', badcode: 'رمز الرحلة من 6 أحرف أو أرقام', copied: 'تم نسخ الرابط', invite: 'انضم إلى رحلتي' }
+    remove: 'حذف نقطة التجمع للجميع؟', leave: 'مغادرة الرحلة وإيقاف المشاركة؟', badcode: 'رمز الرحلة من 6 أحرف أو أرقام', copied: 'تم نسخ الرابط', invite: 'انضم إلى رحلتي',
+    settings: '⚙️ الإعدادات', slang: 'اللغة', svoice: 'التنبيهات الصوتية', snight: 'الخريطة الليلية', srotate: 'تدوير الخريطة مع اتجاهي', sflash: 'الوميض الأحمر عند SOS', sgap: 'تنبيه المسافة', bgtitle: '📡 العمل في الخلفية', bgintro: 'صفحة الويب لا تستطيع إرسال موقعك عندما يكون الهاتف مقفلاً أو على تطبيق آخر. التطبيق المجاني Traccar Client يقوم بذلك.', bg1: 'ثبّت Traccar Client من Google Play.', bg2: 'انسخ القيمتين أعلاه في خانتي Server URL و Device identifier.', bg3: 'اختر الدقة High والمسافة 0 والفاصل 10، واسمح بالموقع «طوال الوقت» وبالبطارية دون قيود.', bg4: 'انضم للرحلة هنا أولاً ثم شغّل التتبع، وأوقفه بعد انتهاء الرحلة.', bgon: '✅ وصل موقع من الخلفية منذ {s} ث', bgoff: 'لم يصل أي موقع من الخلفية بعد', copiedv: 'تم النسخ', agap: '📏 {n} يبعد {d} عن آخر دراج ({l})' }
 };
 const ICON = { fuel: '⛽', break: '☕', problem: '🔧' };
 let lang = store.get('lang') || (navigator.language || 'en').slice(0, 2);
 if (!T[lang]) lang = 'en';
 const t = (k, v = {}) => T[lang][k].replace(/\{(\w)\}/g, (_, x) => v[x]);
-let voiceOn = store.get('voice') !== '0', said = new Set(), behind = new Set(), meetKey = '';
+let voiceOn = store.get('voice') !== '0', said = new Set(), behind = new Set(), meetKey = '', stretched = false;
 let picking = false, draft, draftMark, routing = false, routeLine, routeAt = 0, routeInfo = '', gpsNote;
 function speak(text) {
   if (!voiceOn || !window.speechSynthesis) return;
@@ -205,17 +236,35 @@ $('join').onsubmit = e => {
   store.set('name', name);
   history.replaceState(0, '', '?ride=' + code);
   $('join').style.display = 'none'; $('ride').style.display = 'flex';
-  map = L.map('map').setView([31.8, -7], 5);
-  drawMap();
+  startMap();
+  connect(); gps(); wake();
+};
+
+// MapLibre uses [longitude, latitude]
+const ll = p => [p.lng, p.lat];
+function dist(a, b) {
+  const r = Math.PI / 180, x = (b.lng - a.lng) * r * Math.cos((a.lat + b.lat) * r / 2), y = (b.lat - a.lat) * r;
+  return Math.hypot(x, y) * 6371000;
+}
+const PLAIN = { version: 8, sources: { osm: { type: 'raster', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize: 256, maxzoom: 19 } },
+  layers: [{ id: 'osm', type: 'raster', source: 'osm' }] };
+const marker = (element, p, anchor = 'center') => new maplibregl.Marker({ element, anchor }).setLngLat(ll(p)).addTo(map);
+const pad = () => ({ top: $('head').offsetHeight + 20, bottom: $('sheet').offsetHeight, left: 0, right: 0 });
+
+function startMap() {
+  map = new maplibregl.Map({ container: 'map', style: styleUrl(), center: [-7, 31.8], zoom: 4, pitchWithRotate: false, dragRotate: false, attributionControl: false });
+  map.touchZoomRotate.disableRotation();
+  watchStyle();
+  map.on('style.load', drawRoute);
   map.on('dragstart', () => setFollow(false));
-  const place = latlng => {
-    draft = latlng.wrap(); $('ok').disabled = false;
-    if (draftMark) draftMark.setLatLng(draft); else draftMark = L.marker(draft, { icon: flag() }).addTo(map);
+  const place = p => {
+    draft = p.wrap(); $('ok').disabled = false;
+    if (draftMark) draftMark.setLngLat(draft); else draftMark = marker(flag(), draft, 'bottom');
   };
-  map.on('click', e => picking && place(e.latlng));
+  map.on('click', e => picking && place(e.lngLat));
   // Press and hold anywhere on the map (right-click on a computer)
-  const hold = latlng => { if (!picking) setPicking(true); place(latlng); navigator.vibrate?.(50); };
-  map.on('contextmenu', e => hold(e.latlng));
+  const hold = p => { if (!picking) setPicking(true); place(p); navigator.vibrate?.(50); };
+  map.on('contextmenu', e => hold(e.lngLat));
   // Own long-press timer, so it works on phones that do not send 'contextmenu'
   const box = map.getContainer();
   let timer, start;
@@ -224,25 +273,60 @@ $('join').onsubmit = e => {
     cancel();
     if (!e.isPrimary || e.button) return;
     start = e;
-    timer = setTimeout(() => hold(map.mouseEventToLatLng(start)), 600);
+    timer = setTimeout(() => {
+      const b = box.getBoundingClientRect();
+      hold(map.unproject([start.clientX - b.left, start.clientY - b.top]));
+    }, 600);
   }, true);
   box.addEventListener('pointermove', e => { if (start && Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) > 10) cancel(); }, true);
   for (const type of ['pointerup', 'pointercancel']) box.addEventListener(type, cancel, true);
-  map.on('zoomstart dragstart', cancel);
-  connect(); gps(); wake();
-};
+  map.on('zoomstart', cancel); map.on('dragstart', cancel);
+}
+
+// Heading-up view: GPS course while moving, the compass when slow or parked
+let course = null, courseAt = 0, compass = null, turnedAt = 0;
+function bearing() {
+  if (!rotateOn || !following) return 0;
+  if (course != null && Date.now() - courseAt < 5000) return course;
+  return compass ?? map.getBearing();
+}
+const turnGap = b => Math.abs(((b - map.getBearing()) % 360 + 540) % 360 - 180);
+function view(zoom) {
+  if (!following || !pos) return;
+  map.easeTo({ center: ll(pos), zoom: zoom ?? Math.max(map.getZoom(), 14), bearing: bearing(), padding: pad(), duration: 400 });
+}
+function turn() {
+  if (!map || !following || !rotateOn || map.isZooming() || Date.now() - turnedAt < 300) return;
+  if (turnGap(bearing()) < 5) return;
+  turnedAt = Date.now(); view(map.getZoom());
+}
+addEventListener('deviceorientationabsolute', e => {
+  if (e.alpha == null) return;
+  compass = (360 - e.alpha + (screen.orientation?.angle || 0)) % 360;
+  turn();
+});
+// iPhone reports the compass in its own field and asks for permission
+addEventListener('deviceorientation', e => {
+  if (e.webkitCompassHeading == null) return;
+  compass = e.webkitCompassHeading; turn();
+});
+
+// Without this plugin the map draws Arabic names as separate, reversed letters
+window.maplibregl?.setRTLTextPlugin('https://cdn.jsdelivr.net/npm/@mapbox/mapbox-gl-rtl-text@0.2.3/mapbox-gl-rtl-text.min.js', true)?.catch(() => {});
 
 // Modern vector map, with the plain OpenStreetMap tiles as a fallback
+const styleUrl = () => 'https://tiles.openfreemap.org/styles/' + (night ? 'dark' : 'liberty');
+let styleTry = 0;
+function watchStyle() {
+  const mine = ++styleTry;
+  let ready = false;
+  map.once('styledata', () => (ready = true));
+  setTimeout(() => { if (!ready && mine === styleTry) { map.setStyle(PLAIN, { diff: false }); $('credit').textContent = '© OpenStreetMap'; } }, 8000);
+}
 function drawMap() {
-  if (layer) layer.remove();
-  const plain = () => { layer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map); $('credit').textContent = '© OpenStreetMap'; };
-  try {
-    layer = L.maplibreGL({ style: 'https://tiles.openfreemap.org/styles/' + (night ? 'dark' : 'liberty') }).addTo(map);
-    const gl = layer.getMaplibreMap(), mine = layer;
-    let ready = false;
-    gl.once('styledata', () => (ready = true));
-    setTimeout(() => { if (!ready && layer === mine) { mine.remove(); plain(); } }, 8000);
-  } catch { layer = null; plain(); }
+  $('credit').textContent = 'OpenFreeMap © OpenMapTiles · Data © OpenStreetMap';
+  watchStyle();
+  map.setStyle(styleUrl(), { diff: false });
 }
 
 const send = m => ws && ws.readyState === 1 && ws.send(JSON.stringify(m));
@@ -250,7 +334,7 @@ const sendPos = () => pos && send({ type: 'pos', ...pos });
 
 function connect() {
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
-  ws.onopen = () => { send({ type: 'join', code, id, name }); sendPos(); if (sos) send({ type: 'sos', on: true }); if (myStatus) send({ type: 'status', value: myStatus }); status(); };
+  ws.onopen = () => { send({ type: 'join', code, id, name, key }); sendPos(); if (sos) send({ type: 'sos', on: true }); if (myStatus) send({ type: 'status', value: myStatus }); status(); };
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
     if (m.type === 'resolved') return resolved();
@@ -267,7 +351,7 @@ function status(note) {
 
 // GPS wobbles by several metres even when parked: skip vague fixes and tiny moves
 function steady(c) {
-  if (pos && (c.accuracy > 50 || L.latLng(pos.lat, pos.lng).distanceTo([c.latitude, c.longitude]) < Math.max(10, c.accuracy / 2))) return false;
+  if (pos && (c.accuracy > 50 || dist(pos, { lat: c.latitude, lng: c.longitude }) < Math.max(10, c.accuracy / 2))) return false;
   pos = { lat: c.latitude, lng: c.longitude };
   return true;
 }
@@ -286,8 +370,9 @@ function gps() {
   let fixAt = 0;
   watch = navigator.geolocation.watchPosition(p => {
     speed(p.coords);
+    if (p.coords.heading != null && p.coords.speed * 3.6 > 8) { course = p.coords.heading; courseAt = Date.now(); turn(); }
     if (!steady(p.coords)) return status();
-    if (following) map.setView([pos.lat, pos.lng], Math.max(map.getZoom(), 15));
+    view();
     if (Date.now() - fixAt > 3000) { fixAt = Date.now(); sendPos(); }
     status();
   }, err => status(err.code === 1 ? 'allow' : 'gpslost'), { enableHighAccuracy: true, maximumAge: 5000 });
@@ -304,22 +389,23 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && co
 const km = d => d < 975 ? Math.round(d / 50) * 50 + ' m' : (d / 1000).toFixed(1) + ' km';
 const el = (text, cls) => { const s = document.createElement('span'); s.textContent = text; if (cls) s.className = cls; return s; };
 
-const flag = () => L.divIcon({ className: 'leaflet-pin', html: el('🏁', 'flag'), iconSize: [40, 40], iconAnchor: [8, 36] });
+const flag = () => el('🏁', 'flag');
 
 function render() {
   const leader = state.riders.find(r => r.leader && r.lat != null);
   const alerts = [], seen = {};
-  const add = (key, text, first) => alerts[first ? 'unshift' : 'push']({ key, text });
+  const add = (key, text, first, rider) => alerts[first ? 'unshift' : 'push']({ key, text, rider });
+  const boss = state.riders.some(x => x.id === id && x.leader);
   $('list').replaceChildren(...state.riders.map(r => {
     const me = r.id === id;
-    const far = leader && r.lat != null && !r.leader ? map.distance([r.lat, r.lng], [leader.lat, leader.lng]) : null;
+    const far = leader && r.lat != null && !r.leader ? dist(r, leader) : null;
     const lost = !r.online || r.age > STALE;
     // Flag above BEHIND, clear only well below it, so the voice does not repeat at the boundary
-    const limit = r.sweep ? SWEEP_BEHIND : BEHIND;
+    const limit = r.sweep ? SWEEP_BEHIND : gapLimit;
     if (far > limit) behind.add(r.id); else if (far == null || far < limit * 0.8) behind.delete(r.id);
     let text = r.lat == null ? t('nofix') : lost ? t('lostago', { s: r.age }) : r.leader ? t('leader') : far != null ? t('fromlead', { d: km(far) }) : t('online');
     let cls = lost ? 'warn' : '';
-    if (ICON[r.status]) { text = t(r.status) + ' · ' + text; cls = 'warn'; if (!me) add(r.status + r.id, `${r.name}: ${t(r.status)}`); }
+    if (ICON[r.status]) { text = t(r.status) + ' · ' + text; cls = 'warn'; if (!me) add(r.status + r.id, `${r.name}: ${t(r.status)}`, false, r); }
     if (behind.has(r.id)) { cls = 'bad'; if (!me) add('far' + r.id, t('abehind', { n: r.name, d: km(far) })); }
     // Only while the leader is moving: a whole-group stop is not an alarm
     if (!lost && !r.leader && !r.status && leader && leader.still < 60 && r.still > STOPPED) {
@@ -328,42 +414,60 @@ function render() {
     }
     if (r.sweep) text = '🧹 ' + t('sweep') + ' · ' + text;
     if (lost && !me && r.lat != null) add('lost' + r.id, t('alost', { n: r.name }));
-    if (r.sos) { text = '🆘 SOS · ' + text; cls = 'bad'; if (!me) add('sos' + r.id, t('asos', { n: r.name }), true); }
+    if (r.sos) { text = '🆘 SOS · ' + text; cls = 'bad'; if (!me) add('sos' + r.id, t('asos', { n: r.name }), true, r); }
     if (r.lat != null) {
       seen[r.id] = 1;
       const color = r.sos ? '#e00' : lost ? '#999' : me ? '#06f' : r.leader ? '#f60' : '#093';
       const pin = el(r.sos ? '🆘' : ICON[r.status] || (r.name[0] || '?').toUpperCase(), 'pin');
       pin.style.background = color;
       const box = document.createElement('div'); box.append(pin, el((r.leader ? '⭐ ' : r.sweep ? '🧹 ' : '') + r.name, 'tag'));
-      const icon = L.divIcon({ className: 'leaflet-pin', html: box, iconSize: [40, 40], iconAnchor: [20, 20] });
-      const m = marks[r.id] || (marks[r.id] = L.marker([r.lat, r.lng], { icon }).addTo(map));
-      m.setLatLng([r.lat, r.lng]).setIcon(icon);
+      box.className = 'pinbox';
+      const m = marks[r.id] || (marks[r.id] = marker(document.createElement('div'), r));
+      m.getElement().replaceChildren(box);
+      m.setLngLat(ll(r));
     }
     const row = document.createElement('div'); row.className = 'r';
     row.append(el(r.name + (me ? ` (${t('you')})` : '')), el(text, cls));
-    if (!me && (r.sos || r.status) && state.riders.some(x => x.id === id && x.leader)) {
+    if (!me && (r.sos || r.status) && boss) {
       const b = document.createElement('button');
       b.className = 'clear'; b.textContent = t('resolve');
-      b.onclick = e => { e.stopPropagation(); if (confirm(t('resolveq', { n: r.name }))) send({ type: 'resolve', rider: r.id }); };
+      b.onclick = e => { e.stopPropagation(); resolve(r); };
       row.append(b);
     }
-    if (!me && state.riders.some(x => x.id === id && x.leader)) {
+    if (!me && boss) {
       const b = document.createElement('button');
       b.className = 'sweep'; b.textContent = t(r.sweep ? 'unsweep' : 'mksweep');
       b.onclick = e => { e.stopPropagation(); send({ type: 'sweep', rider: r.id }); };
       row.append(b);
     }
-    row.onclick = () => { if (r.lat != null) { setFollow(false); map.setView([r.lat, r.lng], 16); } };
+    row.onclick = () => { if (r.lat != null) { setFollow(false); map.easeTo({ center: ll(r), zoom: 15 }); } };
     return row;
   }));
   for (const k in marks) if (!seen[k]) { marks[k].remove(); delete marks[k]; }
 
-  const key = state.meet ? state.meet.lat + ',' + state.meet.lng : '';
+  // "Last rider" is the sweep, or else whoever is farthest from the leader
+  const live = state.riders.filter(r => r.lat != null && r.online && r.age <= STALE);
+  const last = live.find(r => r.sweep) ||
+    (leader && live.filter(r => !r.leader).sort((a, b) => dist(b, leader) - dist(a, leader))[0]);
+  const ahead = last && live.filter(r => r !== last).sort((a, b) => dist(b, last) - dist(a, last))[0];
+  const gap = ahead ? dist(ahead, last) : 0;
+  stretched = gap > gapLimit || (stretched && gap > gapLimit * 0.9);
+  if (stretched && ahead) {
+    const i = alerts.findIndex(a => a.key === 'far' + last.id);
+    if (i >= 0) alerts.splice(i, 1);
+    add('gap', t('agap', { n: ahead.name, d: km(gap), l: last.name }));
+  }
+
+  const mine = state.riders.find(r => r.id === id);
+  $('bgstate').textContent = mine && mine.bg != null ? t('bgon', { s: mine.bg }) : t('bgoff');
+
+  const meetNow = state.meet;
+  const key = meetNow ? meetNow.lat + ',' + meetNow.lng : '';
   if (key !== meetKey) {
     meetKey = key; routeAt = 0; routeInfo = '';
-    meetMark?.remove(); meetMark = null; routeLine?.remove(); routeLine = null;
+    meetMark?.remove(); meetMark = null; routeLine = null; drawRoute();
     if (state.meet) {
-      meetMark = L.marker([state.meet.lat, state.meet.lng], { icon: flag() }).addTo(map);
+      meetMark = marker(flag(), state.meet, 'bottom');
       $('gmaps').href = `https://www.google.com/maps/dir/?api=1&destination=${key}`;
       speak(t('ameet'));
       if (routing) getRoute();
@@ -371,14 +475,33 @@ function render() {
   }
   card();
 
-  $('alert').style.display = alerts.length ? 'block' : 'none';
-  $('alert').textContent = alerts.map(a => a.text).join(' · ');
-  for (const a of alerts) if (!said.has(a.key)) { speak(a.text); if (a.key.startsWith('sos')) { flash(); navigator.vibrate?.([500, 200, 500]); } }
+  banner(alerts, boss);
+  for (const a of alerts) if (!said.has(a.key)) { speak(a.text); if (a.key.startsWith('sos')) { flash(); navigator.vibrate?.([500, 200, 500]); } else if (a.key === 'gap') navigator.vibrate?.([300, 150, 300]); }
   said = new Set(alerts.map(a => a.key));
   $('grip').textContent = `${$('list').classList.contains('open') ? '▼' : '▲'} ${t('riders')} (${state.riders.length})`;
 }
 
+const resolve = r => { if (confirm(t('resolveq', { n: r.name }))) send({ type: 'resolve', rider: r.id }); };
+let bannerKey = '';
+function banner(alerts, boss) {
+  $('alert').style.display = alerts.length ? 'block' : 'none';
+  // Rebuild only on change, so a tap on ✓ is not lost to a refresh
+  const now = JSON.stringify([lang, boss, alerts.map(a => [a.key, a.text])]);
+  if (now === bannerKey) return;
+  bannerKey = now;
+  $('alert').replaceChildren(...alerts.map(a => {
+    const row = document.createElement('div'); row.className = 'a';
+    row.append(el(a.text));
+    if (boss && a.rider) {
+      const b = document.createElement('button');
+      b.textContent = t('resolve'); b.onclick = () => resolve(a.rider);
+      row.append(b);
+    }
+    return row;
+  }));
+}
 function flash() {
+  if (!flashOn) return;
   const f = $('flash');
   f.classList.remove('on'); void f.offsetWidth; // restart if it is already running
   f.classList.add('on');
@@ -391,7 +514,7 @@ function card() {
 }
 function setRouting(on) {
   routing = on; $('route').classList.toggle('on', on);
-  if (!on) { routeLine?.remove(); routeLine = null; routeInfo = ''; routeAt = 0; }
+  if (!on) { routeLine = null; drawRoute(); routeInfo = ''; routeAt = 0; }
 }
 // Road route from OpenStreetMap's free demo router (OSRM)
 async function getRoute() {
@@ -403,21 +526,37 @@ async function getRoute() {
     const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${pos.lng},${pos.lat};${meet.lng},${meet.lat}?overview=full&geometries=geojson`, { signal: AbortSignal.timeout(10000) });
     const r = (await res.json()).routes[0];
     if (!routing || asked !== meetKey) return;
-    const line = r.geometry.coordinates.map(c => [c[1], c[0]]);
+    const line = r.geometry.coordinates;
     const first = !routeLine;
-    routeLine?.remove();
-    routeLine = L.polyline(line, { color: '#3b82f6', weight: 7, opacity: .9 }).addTo(map);
+    routeLine = line;
+    drawRoute();
     routeInfo = `${km(r.distance)} · ${Math.max(1, Math.round(r.duration / 60))} ${t('min')}`;
-    if (first) { setFollow(false); map.fitBounds(line, { paddingTopLeft: [30, 190], paddingBottomRight: [30, 230] }); }
+    if (first) { setFollow(false); fitTo(line, 30); }
   } catch { if (routing && asked === meetKey) routeInfo = 'noroute'; }
   card();
 }
 setInterval(() => { if (routing && !document.hidden && Date.now() - routeAt > 60000) getRoute(); }, 5000);
 
+// The route is a map layer, so it has to be added again after a change of style
+function drawRoute() {
+  if (!map?.style?._loaded) return;
+  const data = { type: 'Feature', geometry: { type: 'LineString', coordinates: routeLine || [] } };
+  const src = map.getSource('route');
+  if (src) return src.setData(data);
+  if (!routeLine) return;
+  map.addSource('route', { type: 'geojson', data });
+  map.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#3b82f6', 'line-width': 7, 'line-opacity': 0.9 } });
+}
+function fitTo(points, side) {
+  const bounds = points.reduce((b, p) => b.extend(p), new maplibregl.LngLatBounds(points[0], points[0]));
+  map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
+  map.fitBounds(bounds, { padding: { top: $('head').offsetHeight + 40, bottom: $('sheet').offsetHeight + 40, left: side, right: side + 30 }, maxZoom: 15, bearing: 0 });
+}
 function fit() {
-  const pts = state.riders.filter(r => r.lat != null).map(r => [r.lat, r.lng]);
-  if (state.meet) pts.push([state.meet.lat, state.meet.lng]);
-  if (pts.length) map.fitBounds(pts, { paddingTopLeft: [50, $('head').offsetHeight + 40], paddingBottomRight: [80, $('sheet').offsetHeight + 40], maxZoom: 16 });
+  const pts = state.riders.filter(r => r.lat != null).map(ll);
+  if (state.meet) pts.push(ll(state.meet));
+  if (pts.length) fitTo(pts, 40);
 }
 function resolved() {
   myStatus = null; send({ type: 'status', value: null });
@@ -427,7 +566,7 @@ function resolved() {
 }
 function setFollow(on) {
   following = on; $('follow').classList.toggle('on', on);
-  if (on && pos) map.setView([pos.lat, pos.lng], 16);
+  if (on) view(15); else if (map.getBearing()) map.easeTo({ bearing: 0, duration: 300 });
 }
 $('follow').onclick = () => setFollow(!following);
 // Friends button: show everyone on the map, clear of the panels, and open the rider list
@@ -444,7 +583,6 @@ $('fit').onclick = () => {
   if (state.riders.length < 2) toast(t('alone'));
   fit();
 };
-$('theme').onclick = () => { night = !night; store.set('night', night ? '1' : '0'); drawMap(); };
 $('grip').onclick = () => { $('list').classList.toggle('open'); render(); };
 for (const b of document.querySelectorAll('#quick button')) b.onclick = () => {
   myStatus = myStatus === b.dataset.s ? null : b.dataset.s;
@@ -462,11 +600,26 @@ $('no').onclick = () => setPicking(false);
 $('ok').onclick = () => { if (draft) send({ type: 'meet', lat: draft.lat, lng: draft.lng }); setPicking(false); };
 $('route').onclick = () => { setRouting(!routing); if (routing) getRoute(); else card(); };
 $('clear').onclick = () => { if (confirm(t('remove'))) send({ type: 'meet' }); };
-$('voice').onclick = () => {
-  voiceOn = !voiceOn; store.set('voice', voiceOn ? '1' : '0'); $('voice').textContent = voiceOn ? '🔊' : '🔇';
-  if (!voiceOn) window.speechSynthesis?.cancel();
+// Settings panel
+const check = (el, value, save) => { $(el).checked = value; $(el).onchange = () => save($(el).checked); };
+check('voice', voiceOn, v => { voiceOn = v; store.set('voice', v ? '1' : '0'); if (!v) window.speechSynthesis?.cancel(); });
+check('night', night, v => { night = v; store.set('night', v ? '1' : '0'); drawMap(); });
+check('rotate', rotateOn, v => {
+  rotateOn = v; store.set('rotate', v ? '1' : '0');
+  if (v) window.DeviceOrientationEvent?.requestPermission?.().catch(() => {});
+  if (following) view(map.getZoom()); else map.easeTo({ bearing: 0 });
+});
+check('flashon', flashOn, v => { flashOn = v; store.set('flash', v ? '1' : '0'); });
+$('gap').value = gapLimit;
+$('gap').onchange = () => { gapLimit = +$('gap').value; store.set('gap', gapLimit); render(); };
+$('gear').onclick = () => $('settings').classList.add('open');
+$('close').onclick = () => $('settings').classList.remove('open');
+$('settings').onclick = e => { if (e.target === $('settings')) $('settings').classList.remove('open'); };
+$('bgurl').textContent = location.origin + '/track';
+$('bgkey').textContent = key;
+for (const b of document.querySelectorAll('[data-copy]')) b.onclick = async () => {
+  try { await navigator.clipboard.writeText($(b.dataset.copy).textContent); b.textContent = '✓ ' + t('copiedv'); setTimeout(() => (b.textContent = '📋'), 1500); } catch {}
 };
-$('voice').textContent = voiceOn ? '🔊' : '🔇';
 
 function applyLang() {
   document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';

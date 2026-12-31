@@ -23,6 +23,15 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': assets[url][0] });
     return res.end(assets[url][1]);
   }
+  if (url === '/track') {
+    let body = '';
+    req.on('data', d => { body += d; if (body.length > 65536) req.destroy(); });
+    req.on('end', () => {
+      try { track(new URL(req.url, 'http://x').searchParams, body); } catch {}
+      res.writeHead(200); res.end('OK');
+    });
+    return;
+  }
   if (url !== '/') { res.writeHead(404); return res.end('Not found'); }
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
   fs.createReadStream(page).pipe(res);
@@ -33,13 +42,50 @@ const wss = new WebSocketServer({ server, maxPayload: 2048 });
 const num = (v, min, max) => typeof v === 'number' && v >= min && v <= max;
 const point = m => num(m.lat, -90, 90) && num(m.lng, -180, 180);
 
+const BG_FRESH = 180e3; // a background tracker counts as online this long after its last report
+
+function moveRider(r, lat, lng) {
+  // "Moved" means more than about 40 m from where the rider was last counted as moving
+  const a = r.anchor;
+  if (!a || Math.hypot(lat - a.lat, (lng - a.lng) * Math.cos(lat * Math.PI / 180)) * 111320 > 40) {
+    r.anchor = { lat, lng }; r.movedAt = Date.now();
+  }
+  Object.assign(r, { lat, lng, seen: Date.now() });
+}
+
+// Background positions from Traccar Client: query or form fields, or JSON
+function track(params, body) {
+  let fields = Object.fromEntries(params), json;
+  try { json = JSON.parse(body); } catch { for (const [k, v] of new URLSearchParams(body)) fields[k] = v; }
+  if (json && typeof json === 'object') {
+    const list = Array.isArray(json.location) ? json.location : [json.location];
+    const loc = list[list.length - 1] || {};
+    fields = { ...fields, id: json.device_id ?? fields.id, lat: loc.coords?.latitude, lon: loc.coords?.longitude, timestamp: loc.timestamp };
+  }
+  const key = fields.id ?? fields.deviceid ?? fields.device_id;
+  if (typeof key !== 'string' || !/^[a-z0-9]{8,32}$/.test(key)) return;
+  const lat = parseFloat(fields.lat), lng = parseFloat(fields.lon ?? fields.lng);
+  if (!point({ lat, lng })) return;
+  // Positions buffered while offline are old news: skip anything over 5 minutes
+  const when = /^\d+$/.test(fields.timestamp) ? fields.timestamp * (fields.timestamp < 1e12 ? 1000 : 1) : Date.parse(fields.timestamp);
+  if (Date.now() - when > 300e3) return;
+  for (const [code, ride] of rides) for (const r of ride.riders.values()) if (r.key === key) {
+    if (when < r.fixAt) continue;
+    r.fixAt = when || Date.now(); r.bgAt = Date.now();
+    moveRider(r, lat, lng);
+    broadcast(code);
+  }
+}
+
 function broadcast(code) {
   const ride = rides.get(code);
   if (!ride) return;
   const now = Date.now();
   const riders = [...ride.riders].map(([id, r]) => ({
-    id, name: r.name, lat: r.lat, lng: r.lng, sos: r.sos, status: r.status, leader: r.leader,
-    online: r.ws.readyState === 1, age: r.seen ? Math.round((now - r.seen) / 1000) : null
+    id, name: r.name, lat: r.lat, lng: r.lng, sos: r.sos, status: r.status, leader: r.leader, sweep: ride.sweep === id,
+    still: r.movedAt ? Math.round((now - r.movedAt) / 1000) : 0,
+    online: r.ws.readyState === 1 || now - (r.bgAt || 0) < BG_FRESH,
+    bg: r.bgAt ? Math.round((now - r.bgAt) / 1000) : null, age: r.seen ? Math.round((now - r.seen) / 1000) : null
   }));
   const msg = JSON.stringify({ type: 'state', riders, meet: ride.meet });
   for (const r of ride.riders.values()) if (r.ws.readyState === 1) r.ws.send(msg);
@@ -62,14 +108,19 @@ wss.on('connection', ws => {
       if (!old && ride.riders.size >= 50) return ws.close(4000, 'Ride full');
       code = m.code; id = m.id;
       const leader = old ? old.leader : ![...ride.riders.values()].some(r => r.leader);
-      ride.riders.set(id, { ...old, ws, leader, name: String(m.name || 'Rider').slice(0, 20) });
+      const key = /^[a-z0-9]{16,32}$/.test(m.key) ? m.key : undefined;
+      ride.riders.set(id, { ...old, ws, leader, key, name: String(m.name || 'Rider').slice(0, 20) });
       if (old && old.resolved) { ride.riders.get(m.id).resolved = false; ws.send('{"type":"resolved"}'); }
       return broadcast(code);
     }
     const ride = rides.get(code);
     const me = ride && ride.riders.get(id);
     if (!me || me.ws !== ws) return;
-    if (m.type === 'pos' && point(m)) Object.assign(me, { lat: m.lat, lng: m.lng, seen: Date.now() });
+    if (m.type === 'pos' && point(m)) moveRider(me, m.lat, m.lng);
+    else if (m.type === 'sweep') {
+      if (!me.leader || m.rider === id || !ride.riders.has(m.rider)) return;
+      ride.sweep = ride.sweep === m.rider ? null : m.rider;
+    }
     else if (m.type === 'sos') me.sos = !!m.on;
     else if (m.type === 'status') me.status = ['fuel', 'break', 'problem'].includes(m.value) ? m.value : null;
     else if (m.type === 'resolve') {
@@ -99,7 +150,7 @@ setInterval(() => {
   }
   // Forget rides where everyone has been gone for 12 hours
   for (const [code, ride] of rides) {
-    const active = [...ride.riders.values()].some(r => r.ws.readyState === 1);
+    const active = [...ride.riders.values()].some(r => r.ws.readyState === 1 || Date.now() - (r.bgAt || 0) < BG_FRESH);
     if (active) { ride.idle = 0; broadcast(code); }
     else if (!ride.idle) ride.idle = Date.now();
     else if (Date.now() - ride.idle > 12 * 3600e3) rides.delete(code);
