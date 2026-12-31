@@ -9,23 +9,53 @@
 <link rel="apple-touch-icon" href="/icon-192.png">
 <meta name="theme-color" content="#111111">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <style>
-*{box-sizing:border-box}
-body{margin:0;font:16px system-ui,sans-serif;background:#111;color:#eee;height:100dvh;display:flex;flex-direction:column}
-input,button{font:inherit;padding:12px;border-radius:10px;border:1px solid #444;background:#222;color:#eee}
-button{cursor:pointer;font-weight:600}
-.go{background:#f60;border-color:#f60;color:#111}
-#join{margin:auto;width:min(340px,90vw);display:flex;flex-direction:column;gap:12px}
-#ride{display:none;flex:1;flex-direction:column;min-height:0}
-#top{display:flex;gap:8px;align-items:center;padding:8px}
-#status{flex:1;font-size:14px}
-#map{flex:1;min-height:0}
-#alert{display:none;background:#c00;color:#fff;padding:10px;font-weight:700}
-#list{max-height:28dvh;overflow:auto}
-.r{display:flex;justify-content:space-between;padding:10px 12px;border-bottom:1px solid #333}
-.warn{color:#fb0}.bad{color:#f55;font-weight:700}
-#bar{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;padding:8px;padding-bottom:max(8px,env(safe-area-inset-bottom))}
-#sos{background:#900}#sos.on{background:#f00}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font:16px system-ui,sans-serif;background:#0b0d12;color:#fff;height:100dvh;overflow:hidden;display:flex;flex-direction:column}
+input,button{font:inherit;color:#fff;border:0}
+button{cursor:pointer;font-weight:700;transition:transform .12s}
+button:active{transform:scale(.93)}
+.go{background:linear-gradient(135deg,#ff8a00,#ff3d00);padding:16px;border-radius:16px;box-shadow:0 10px 30px #ff5a0066}
+#join{margin:auto;width:min(360px,90vw);display:flex;flex-direction:column;gap:14px}
+#join h1{font-size:40px;margin:0;text-align:center}
+#join input{padding:16px;border-radius:16px;background:#171a22;border:1px solid #2c313d}
+#join small{color:#9aa3b2;text-align:center}
+#ride{display:none;position:fixed;inset:0}
+#map{position:absolute;inset:0;background:#1b1f27}
+.glass{background:#11141cd9;backdrop-filter:blur(14px);border:1px solid #ffffff1f;box-shadow:0 8px 24px #0006}
+#head{position:absolute;z-index:1000;top:max(10px,env(safe-area-inset-top));left:10px;right:10px;display:flex;flex-direction:column;gap:8px}
+#top{display:flex;gap:8px;align-items:center;padding:8px 8px 8px 16px;border-radius:20px}
+#status{flex:1;font-size:13px}
+#top button{background:#ffffff1a;border-radius:14px;padding:10px 14px}
+#alert{display:none;background:#e11d2eee;padding:12px 16px;border-radius:16px;font-weight:700}
+#side{position:absolute;z-index:999;right:10px;bottom:calc(100% + 12px);display:flex;flex-direction:column;gap:10px}
+.round{width:52px;height:52px;border-radius:50%;font-size:22px}
+.round.on{background:#2563eb}
+#speed{position:absolute;left:10px;bottom:calc(100% + 12px);width:82px;height:82px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;border:3px solid #ff7a00}
+#speed b{font-size:28px;line-height:1}#speed small{font-size:11px;color:#9aa3b2}
+#sheet{position:absolute;z-index:1000;left:0;right:0;bottom:0;border-radius:26px 26px 0 0;padding:6px 12px max(12px,env(safe-area-inset-bottom))}
+#grip{display:block;width:100%;background:none;padding:6px;font-size:13px;color:#9aa3b2}
+#list{max-height:30dvh;overflow:auto;display:none;margin-bottom:8px}#list.open{display:block}
+.r{display:flex;justify-content:space-between;gap:8px;padding:12px;border-radius:14px;background:#ffffff0f;margin-bottom:6px}
+.warn{color:#fbbf24}.bad{color:#ff6b6b;font-weight:700}
+#quick{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px}
+#quick button{background:#ffffff14;border-radius:14px;padding:10px 4px;font-size:14px}
+#quick button.on{background:#f59e0b;color:#111}
+#bar{display:grid;grid-template-columns:1fr 1.3fr;gap:8px}
+#meet{background:linear-gradient(135deg,#3b82f6,#4f46e5);border-radius:18px;padding:16px}
+#sos{background:linear-gradient(135deg,#ff3b3b,#b00020);border-radius:18px;padding:16px;touch-action:none;user-select:none}
+#sos.holding{animation:hold 1.2s linear forwards}
+#sos.on{animation:pulse 1s infinite}
+@keyframes hold{to{transform:scale(1.08);box-shadow:0 0 0 10px #ff3b3b88}}
+@keyframes pulse{50%{box-shadow:0 0 0 10px #ff3b3b77}}
+.pin{width:40px;height:40px;border-radius:50%;border:3px solid #fff;display:flex;align-items:center;justify-content:center;font-weight:800;color:#fff;box-shadow:0 4px 12px #0008}
+.tag{font-size:11px;font-weight:700;background:#11141ce6;color:#fff;border-radius:8px;padding:2px 7px;white-space:nowrap;position:absolute;top:42px;left:50%;transform:translateX(-50%)}
+.flag{font-size:34px;line-height:40px;filter:drop-shadow(0 3px 4px #0008)}
+.leaflet-pin{background:none;border:0}
+.leaflet-bottom.leaflet-right{display:none}
+.leaflet-top.leaflet-left{top:auto;bottom:0;display:none}
+#credit{position:absolute;z-index:998;left:8px;right:70px;bottom:calc(100% + 100px);font-size:10px;color:#fff;text-shadow:0 0 3px #000}
 </style>
 </head>
 <body>
@@ -37,13 +67,28 @@ button{cursor:pointer;font-weight:600}
   <small>Your live location is visible to everyone who has the ride code. Keep this screen open while riding, with the phone mounted.</small>
 </form>
 <div id="ride">
-  <div id="top"><div id="status">Connecting…</div><button id="invite">Invite</button><button id="leave">Leave</button></div>
-  <div id="alert"></div>
   <div id="map"></div>
-  <div id="list"></div>
-  <div id="bar"><button id="meet">📍 Meet here</button><button id="fit">Show all</button><button id="sos">SOS</button></div>
+  <div id="head">
+    <div id="top" class="glass"><div id="status">Connecting…</div><button id="invite">Invite</button><button id="leave">✕</button></div>
+    <div id="alert"></div>
+  </div>
+  <div id="sheet" class="glass">
+    <div id="speed" class="glass"><b id="kmh">0</b><small>km/h</small></div>
+    <div id="side">
+      <button id="theme" class="round glass" aria-label="Day or night map">🌓</button>
+      <button id="fit" class="round glass" aria-label="Show all riders">👥</button>
+      <button id="follow" class="round glass on" aria-label="Follow me">🎯</button>
+    </div>
+    <div id="credit">OpenFreeMap © OpenMapTiles · Data © OpenStreetMap</div>
+    <button id="grip">▲ Riders</button>
+    <div id="list"></div>
+    <div id="quick"><button data-s="fuel">⛽ Fuel</button><button data-s="break">☕ Break</button><button data-s="problem">🔧 Problem</button></div>
+    <div id="bar"><button id="meet">📍 Meet here</button><button id="sos">Hold for SOS</button></div>
+  </div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const BEHIND = 1000; // metres from the leader before a rider is flagged
@@ -52,7 +97,8 @@ const store = { get: k => { try { return localStorage.getItem(k); } catch { retu
                 set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
 const id = store.get('id') || Array.from(crypto.getRandomValues(new Uint8Array(12)), b => (b % 36).toString(36)).join('');
 store.set('id', id);
-let code, name, ws, map, watch, pos, sos = false, left = false, state = { riders: [] }, fitted = false, lastAlert = '';
+let code, name, ws, map, watch, pos, sos = false, left = false, state = { riders: [] }, lastAlert = '', following = true, myStatus = null, layer, night = store.get('night') !== '0';
+const ICON = { fuel: '⛽ Needs fuel', break: '☕ Taking a break', problem: '🔧 Has a problem' };
 const marks = {}; let meetMark;
 
 $('name').value = store.get('name') || '';
@@ -70,16 +116,30 @@ $('join').onsubmit = e => {
   history.replaceState(0, '', '?ride=' + code);
   $('join').style.display = 'none'; $('ride').style.display = 'flex';
   map = L.map('map').setView([31.8, -7], 5);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 19 }).addTo(map);
+  drawMap();
+  map.on('dragstart', () => setFollow(false));
   connect(); gps(); wake();
 };
+
+// Modern vector map, with the plain OpenStreetMap tiles as a fallback
+function drawMap() {
+  if (layer) layer.remove();
+  const plain = () => { layer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map); $('credit').textContent = '© OpenStreetMap'; };
+  try {
+    layer = L.maplibreGL({ style: 'https://tiles.openfreemap.org/styles/' + (night ? 'dark' : 'liberty') }).addTo(map);
+    const gl = layer.getMaplibreMap(), mine = layer;
+    let ready = false;
+    gl.once('styledata', () => (ready = true));
+    setTimeout(() => { if (!ready && layer === mine) { mine.remove(); plain(); } }, 8000);
+  } catch { layer = null; plain(); }
+}
 
 const send = m => ws && ws.readyState === 1 && ws.send(JSON.stringify(m));
 const sendPos = () => pos && send({ type: 'pos', ...pos });
 
 function connect() {
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
-  ws.onopen = () => { send({ type: 'join', code, id, name }); sendPos(); if (sos) send({ type: 'sos', on: true }); status(); };
+  ws.onopen = () => { send({ type: 'join', code, id, name }); sendPos(); if (sos) send({ type: 'sos', on: true }); if (myStatus) send({ type: 'status', value: myStatus }); status(); };
   ws.onmessage = e => { state = JSON.parse(e.data); render(); };
   ws.onclose = () => { if (!left) { status(); setTimeout(connect, 3000); } };
 }
@@ -94,6 +154,8 @@ function gps() {
   let fixAt = 0;
   watch = navigator.geolocation.watchPosition(p => {
     pos = { lat: p.coords.latitude, lng: p.coords.longitude };
+    $('kmh').textContent = Math.round((p.coords.speed || 0) * 3.6);
+    if (following) map.setView([pos.lat, pos.lng], Math.max(map.getZoom(), 15));
     if (Date.now() - fixAt > 3000) { fixAt = Date.now(); sendPos(); }
     status();
   }, err => status(err.code === 1 ? '⚠️ Allow location access' : '⚠️ GPS signal lost'), { enableHighAccuracy: true, maximumAge: 5000 });
@@ -118,26 +180,29 @@ function render() {
     const lost = !r.online || r.age > STALE;
     let text = r.lat == null ? 'No GPS yet' : lost ? `Signal lost (${r.age}s ago)` : r.leader ? 'Leader' : far != null ? km(far) + ' from leader' : 'Online';
     let cls = lost ? 'warn' : '';
+    if (ICON[r.status]) { text = ICON[r.status] + ' · ' + text; cls = 'warn'; if (!me) alerts.push(`${r.name}: ${ICON[r.status]}`); }
     if (far > BEHIND) { cls = 'bad'; if (!me) alerts.push(`${r.name} is ${km(far)} from the leader`); }
     if (lost && !me && r.lat != null) alerts.push(`${r.name}: signal lost`);
     if (r.sos) { text = '🆘 SOS · ' + text; cls = 'bad'; alerts.unshift(`🆘 ${r.name} needs help`); }
     if (r.lat != null) {
       seen[r.id] = 1;
       const color = r.sos ? '#e00' : lost ? '#999' : me ? '#06f' : r.leader ? '#f60' : '#093';
-      const m = marks[r.id] || (marks[r.id] = L.circleMarker([r.lat, r.lng], { radius: 10, weight: 3 }).addTo(map)
-        .bindTooltip(el(r.name), { permanent: true, direction: 'top' }));
-      m.setLatLng([r.lat, r.lng]).setStyle({ color: '#fff', fillColor: color, fillOpacity: 1 });
-      m.setTooltipContent(el(r.name));
+      const pin = el(r.sos ? '🆘' : r.status ? ICON[r.status].split(' ')[0] : (r.name[0] || '?').toUpperCase(), 'pin');
+      pin.style.background = color;
+      const box = document.createElement('div'); box.append(pin, el(r.name, 'tag'));
+      const icon = L.divIcon({ className: 'leaflet-pin', html: box, iconSize: [40, 40], iconAnchor: [20, 20] });
+      const m = marks[r.id] || (marks[r.id] = L.marker([r.lat, r.lng], { icon }).addTo(map));
+      m.setLatLng([r.lat, r.lng]).setIcon(icon);
     }
     const row = document.createElement('div'); row.className = 'r';
     row.append(el(r.name + (me ? ' (you)' : '')), el(text, cls));
-    row.onclick = () => r.lat != null && map.setView([r.lat, r.lng], 16);
+    row.onclick = () => { if (r.lat != null) { setFollow(false); map.setView([r.lat, r.lng], 16); } };
     return row;
   }));
   for (const k in marks) if (!seen[k]) { marks[k].remove(); delete marks[k]; }
   if (meetMark) { meetMark.remove(); meetMark = null; }
   if (state.meet) {
-    meetMark = L.marker([state.meet.lat, state.meet.lng]).addTo(map);
+    meetMark = L.marker([state.meet.lat, state.meet.lng], { icon: L.divIcon({ className: 'leaflet-pin', html: el('🏁', 'flag'), iconSize: [40, 40], iconAnchor: [8, 36] }) }).addTo(map);
     const a = document.createElement('a');
     a.href = `https://www.google.com/maps/dir/?api=1&destination=${state.meet.lat},${state.meet.lng}`;
     a.target = '_blank'; a.textContent = 'Meeting point: navigate';
@@ -148,7 +213,7 @@ function render() {
   const key = state.riders.filter(r => r.sos && r.id !== id).map(r => r.id).join();
   if (key && key !== lastAlert) navigator.vibrate?.([500, 200, 500]);
   lastAlert = key;
-  if (!fitted && state.riders.some(r => r.id === id && r.lat != null)) { fit(); fitted = true; }
+  $('grip').textContent = `${$('list').classList.contains('open') ? '▼' : '▲'} Riders (${state.riders.length})`;
 }
 
 function fit() {
@@ -156,16 +221,40 @@ function fit() {
   if (state.meet) pts.push([state.meet.lat, state.meet.lng]);
   if (pts.length) map.fitBounds(pts, { padding: [40, 40], maxZoom: 16 });
 }
-$('fit').onclick = fit;
+function setFollow(on) {
+  following = on; $('follow').classList.toggle('on', on);
+  if (on && pos) map.setView([pos.lat, pos.lng], 16);
+}
+$('follow').onclick = () => setFollow(!following);
+$('fit').onclick = () => { setFollow(false); fit(); };
+$('theme').onclick = () => { night = !night; store.set('night', night ? '1' : '0'); drawMap(); };
+$('grip').onclick = () => { $('list').classList.toggle('open'); render(); };
+for (const b of document.querySelectorAll('#quick button')) b.onclick = () => {
+  myStatus = myStatus === b.dataset.s ? null : b.dataset.s;
+  document.querySelectorAll('#quick button').forEach(x => x.classList.toggle('on', x.dataset.s === myStatus));
+  send({ type: 'status', value: myStatus });
+};
 $('meet').onclick = () => {
   const c = map.getCenter();
   if (confirm('Set the meeting point at the centre of the map for everyone?')) send({ type: 'meet', lat: c.lat, lng: c.wrap().lng });
 };
-$('sos').onclick = () => {
-  if (!sos && !confirm('Alert all riders that you need help? This does not call emergency services.')) return;
-  sos = !sos; send({ type: 'sos', on: sos });
-  $('sos').classList.toggle('on', sos); $('sos').textContent = sos ? "I'm OK" : 'SOS';
+// SOS needs a 1.2 second hold, so a bump or a glove brush does not trigger it
+let holdTimer;
+const setSos = on => {
+  sos = on; send({ type: 'sos', on });
+  $('sos').classList.toggle('on', on); $('sos').textContent = on ? "I'm OK" : 'Hold for SOS';
 };
+const release = () => { clearTimeout(holdTimer); $('sos').classList.remove('holding'); };
+$('sos').onpointerdown = () => {
+  if (sos) return;
+  $('sos').classList.add('holding');
+  holdTimer = setTimeout(() => { release(); setSos(true); navigator.vibrate?.(300); }, 1200);
+};
+$('sos').onpointerup = $('sos').onpointerleave = $('sos').onpointercancel = release;
+$('sos').oncontextmenu = e => e.preventDefault();
+let justSet = false;
+$('sos').onclick = () => { if (sos && !justSet) setSos(false); };
+$('sos').addEventListener('pointerdown', () => (justSet = !sos));
 $('invite').onclick = async () => {
   const url = location.origin + '/?ride=' + code;
   try { if (navigator.share) await navigator.share({ title: 'Join my ride', url });

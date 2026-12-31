@@ -38,7 +38,7 @@ function broadcast(code) {
   if (!ride) return;
   const now = Date.now();
   const riders = [...ride.riders].map(([id, r]) => ({
-    id, name: r.name, lat: r.lat, lng: r.lng, sos: r.sos, leader: r.leader,
+    id, name: r.name, lat: r.lat, lng: r.lng, sos: r.sos, status: r.status, leader: r.leader,
     online: r.ws.readyState === 1, age: r.seen ? Math.round((now - r.seen) / 1000) : null
   }));
   const msg = JSON.stringify({ type: 'state', riders, meet: ride.meet });
@@ -70,6 +70,7 @@ wss.on('connection', ws => {
     if (!me || me.ws !== ws) return;
     if (m.type === 'pos' && point(m)) Object.assign(me, { lat: m.lat, lng: m.lng, seen: Date.now() });
     else if (m.type === 'sos') me.sos = !!m.on;
+    else if (m.type === 'status') me.status = ['fuel', 'break', 'problem'].includes(m.value) ? m.value : null;
     else if (m.type === 'meet') ride.meet = point(m) ? { lat: m.lat, lng: m.lng } : null;
     else if (m.type === 'leave') {
       ride.riders.delete(id); ws.close();
