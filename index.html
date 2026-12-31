@@ -56,25 +56,37 @@ button:active{transform:scale(.93)}
 .leaflet-bottom.leaflet-right{display:none}
 .leaflet-top.leaflet-left{top:auto;bottom:0;display:none}
 #credit{position:absolute;z-index:998;left:8px;right:70px;bottom:calc(100% + 100px);font-size:10px;color:#fff;text-shadow:0 0 3px #000}
+select{font:inherit;color:#fff;background:#232734;border:1px solid #2c313d;border-radius:12px;padding:8px}
+#top #status{min-width:0}
+#card,#picker{display:none;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;border-radius:16px}
+#card span,#picker span{flex:1;font-size:14px;font-weight:700}
+#card button,#picker button,#card a{background:#ffffff1f;border-radius:12px;padding:10px 12px;color:#fff;text-decoration:none;font-weight:700;font-size:14px}
+#card button.on,#ok{background:#2563eb!important}
+#ok:disabled{opacity:.4}
+#map,#speed{direction:ltr}
 </style>
 </head>
 <body>
 <form id="join">
   <h1>🏍️ RidePack</h1>
-  <input id="name" placeholder="Your name" maxlength="20" required>
-  <input id="code" placeholder="Ride code (empty = new ride)" maxlength="6" autocapitalize="characters">
-  <button class="go">Start / Join ride</button>
-  <small>Your live location is visible to everyone who has the ride code. Keep this screen open while riding, with the phone mounted.</small>
+  <select class="lang" aria-label="Language"><option value="en">English</option><option value="fr">Français</option><option value="ar">العربية</option></select>
+  <input id="name" data-ph="name" maxlength="20" required>
+  <input id="code" data-ph="code" maxlength="6" autocapitalize="characters">
+  <button class="go" data-t="start"></button>
+  <small data-t="privacy"></small>
 </form>
 <div id="ride">
   <div id="map"></div>
   <div id="head">
-    <div id="top" class="glass"><div id="status">Connecting…</div><button id="invite">Invite</button><button id="leave">✕</button></div>
+    <div id="top" class="glass"><div id="status"></div><select class="lang" aria-label="Language"><option value="en">EN</option><option value="fr">FR</option><option value="ar">عربي</option></select><button id="invite">🔗</button><button id="leave">✕</button></div>
     <div id="alert"></div>
+    <div id="picker" class="glass"><span data-t="tap"></span><button id="ok" disabled>✓</button><button id="no">✕</button></div>
+    <div id="card" class="glass"><span id="info"></span><button id="route" data-t="route"></button><a id="gmaps" target="_blank" rel="noopener">Google Maps</a><button id="clear">🗑️</button></div>
   </div>
   <div id="sheet" class="glass">
     <div id="speed" class="glass"><b id="kmh">0</b><small>km/h</small></div>
     <div id="side">
+      <button id="voice" class="round glass" aria-label="Voice alerts">🔊</button>
       <button id="theme" class="round glass" aria-label="Day or night map">🌓</button>
       <button id="fit" class="round glass" aria-label="Show all riders">👥</button>
       <button id="follow" class="round glass on" aria-label="Follow me">🎯</button>
@@ -82,8 +94,8 @@ button:active{transform:scale(.93)}
     <div id="credit">OpenFreeMap © OpenMapTiles · Data © OpenStreetMap</div>
     <button id="grip">▲ Riders</button>
     <div id="list"></div>
-    <div id="quick"><button data-s="fuel">⛽ Fuel</button><button data-s="break">☕ Break</button><button data-s="problem">🔧 Problem</button></div>
-    <div id="bar"><button id="meet">📍 Meet here</button><button id="sos">Hold for SOS</button></div>
+    <div id="quick"><button data-s="fuel"></button><button data-s="break"></button><button data-s="problem"></button></div>
+    <div id="bar"><button id="meet" data-t="meet"></button><button id="sos"></button></div>
   </div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -98,7 +110,44 @@ const store = { get: k => { try { return localStorage.getItem(k); } catch { retu
 const id = store.get('id') || Array.from(crypto.getRandomValues(new Uint8Array(12)), b => (b % 36).toString(36)).join('');
 store.set('id', id);
 let code, name, ws, map, watch, pos, sos = false, left = false, state = { riders: [] }, lastAlert = '', following = true, myStatus = null, layer, night = store.get('night') !== '0';
-const ICON = { fuel: '⛽ Needs fuel', break: '☕ Taking a break', problem: '🔧 Has a problem' };
+const T = {
+  en: { name: 'Your name', code: 'Ride code (empty = new ride)', start: 'Start / Join ride',
+    privacy: 'Your live location is visible to everyone who has the ride code. Keep this screen open while riding, with the phone mounted.',
+    ride: 'Ride', offline: '⚠️ No connection, retrying', sharing: 'Sharing location', waiting: 'Waiting for GPS', nogps: '⚠️ No GPS on this device', allow: '⚠️ Allow location access', gpslost: '⚠️ GPS signal lost',
+    fuel: '⛽ Needs fuel', break: '☕ Taking a break', problem: '🔧 Has a problem', qfuel: '⛽ Fuel', qbreak: '☕ Break', qproblem: '🔧 Problem',
+    meet: '📍 Meeting point', sos: 'Hold for SOS', ok: "I'm OK", riders: 'Riders', you: 'you', nofix: 'No GPS yet', lostago: 'Signal lost ({s}s ago)', leader: 'Leader', fromlead: '{d} from leader', online: 'Online',
+    abehind: '{n} is {d} behind the leader', alost: '{n}: signal lost', asos: '🆘 {n} needs help', ameet: 'New meeting point set',
+    tap: 'Set the meeting point here? Tap elsewhere to move it', route: '🧭 Route', loading: 'Finding route…', noroute: 'Route unavailable, use Google Maps', flag: '🏁 Meeting point', min: 'min (car estimate)',
+    remove: 'Remove the meeting point for everyone?', leave: 'Leave the ride and stop sharing?', badcode: 'A ride code is 6 letters or numbers', copied: 'Link copied', invite: 'Join my ride' },
+  fr: { name: 'Votre nom', code: 'Code de balade (vide = nouvelle)', start: 'Démarrer / Rejoindre',
+    privacy: 'Votre position en direct est visible par toute personne ayant le code. Gardez cet écran ouvert en roulant, téléphone fixé.',
+    ride: 'Balade', offline: '⚠️ Pas de connexion, nouvel essai', sharing: 'Position partagée', waiting: 'Attente du GPS', nogps: '⚠️ Pas de GPS sur cet appareil', allow: '⚠️ Autorisez la localisation', gpslost: '⚠️ Signal GPS perdu',
+    fuel: '⛽ Besoin d’essence', break: '☕ En pause', problem: '🔧 A un problème', qfuel: '⛽ Essence', qbreak: '☕ Pause', qproblem: '🔧 Panne',
+    meet: '📍 Point de rendez-vous', sos: 'Maintenir SOS', ok: 'Tout va bien', riders: 'Motards', you: 'vous', nofix: 'Pas encore de GPS', lostago: 'Signal perdu (il y a {s}s)', leader: 'Chef', fromlead: 'à {d} du chef', online: 'En ligne',
+    abehind: '{n} est à {d} derrière le chef', alost: '{n} : signal perdu', asos: '🆘 {n} a besoin d’aide', ameet: 'Nouveau point de rendez-vous',
+    tap: 'Point ici ? Touchez ailleurs pour le déplacer', route: '🧭 Itinéraire', loading: 'Calcul de l’itinéraire…', noroute: 'Itinéraire indisponible, utilisez Google Maps', flag: '🏁 Rendez-vous', min: 'min (estimation voiture)',
+    remove: 'Supprimer le point pour tout le monde ?', leave: 'Quitter la balade et arrêter le partage ?', badcode: 'Le code comporte 6 lettres ou chiffres', copied: 'Lien copié', invite: 'Rejoins ma balade' },
+  ar: { name: 'اسمك', code: 'رمز الرحلة (فارغ = رحلة جديدة)', start: 'ابدأ / انضم للرحلة',
+    privacy: 'موقعك المباشر يظهر لكل من لديه رمز الرحلة. أبقِ الشاشة مفتوحة أثناء القيادة مع تثبيت الهاتف.',
+    ride: 'الرحلة', offline: '⚠️ لا يوجد اتصال، جارٍ المحاولة', sharing: 'يتم مشاركة موقعك', waiting: 'في انتظار GPS', nogps: '⚠️ لا يوجد GPS في هذا الجهاز', allow: '⚠️ اسمح بالوصول إلى الموقع', gpslost: '⚠️ انقطعت إشارة GPS',
+    fuel: '⛽ يحتاج إلى وقود', break: '☕ في استراحة', problem: '🔧 لديه مشكلة', qfuel: '⛽ وقود', qbreak: '☕ استراحة', qproblem: '🔧 عطل',
+    meet: '📍 نقطة التجمع', sos: 'اضغط مطولاً SOS', ok: 'أنا بخير', riders: 'الدراجون', you: 'أنت', nofix: 'لا يوجد GPS بعد', lostago: 'انقطعت الإشارة (منذ {s} ث)', leader: 'القائد', fromlead: 'على بعد {d} من القائد', online: 'متصل',
+    abehind: '{n} متأخر عن القائد بمسافة {d}', alost: '{n}: انقطعت الإشارة', asos: '🆘 {n} يحتاج إلى المساعدة', ameet: 'تم تحديد نقطة تجمع جديدة',
+    tap: 'نقطة التجمع هنا؟ المس مكاناً آخر لتغييرها', route: '🧭 المسار', loading: 'جارٍ حساب المسار…', noroute: 'المسار غير متاح، استعمل خرائط Google', flag: '🏁 نقطة التجمع', min: 'دقيقة (تقدير بالسيارة)',
+    remove: 'حذف نقطة التجمع للجميع؟', leave: 'مغادرة الرحلة وإيقاف المشاركة؟', badcode: 'رمز الرحلة من 6 أحرف أو أرقام', copied: 'تم نسخ الرابط', invite: 'انضم إلى رحلتي' }
+};
+const ICON = { fuel: '⛽', break: '☕', problem: '🔧' };
+let lang = store.get('lang') || (navigator.language || 'en').slice(0, 2);
+if (!T[lang]) lang = 'en';
+const t = (k, v = {}) => T[lang][k].replace(/\{(\w)\}/g, (_, x) => v[x]);
+let voiceOn = store.get('voice') !== '0', said = new Set(), behind = new Set(), meetKey = '';
+let picking = false, draft, draftMark, routing = false, routeLine, routeAt = 0, routeInfo = '', gpsNote;
+function speak(text) {
+  if (!voiceOn || !window.speechSynthesis) return;
+  const u = new SpeechSynthesisUtterance(text.replace(/\p{Extended_Pictographic}/gu, ''));
+  u.lang = { en: 'en-US', fr: 'fr-FR', ar: 'ar-SA' }[lang];
+  speechSynthesis.speak(u);
+}
 const marks = {}; let meetMark;
 
 $('name').value = store.get('name') || '';
@@ -111,13 +160,35 @@ $('join').onsubmit = e => {
   const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   code = $('code').value.trim().toUpperCase() ||
     Array.from(crypto.getRandomValues(new Uint8Array(6)), b => abc[b % 32]).join('');
-  if (!/^[A-Z0-9]{6}$/.test(code)) return alert('A ride code is 6 letters or numbers');
+  if (!/^[A-Z0-9]{6}$/.test(code)) return alert(t('badcode'));
+  speak(' '); // phones only allow speech after a tap
   store.set('name', name);
   history.replaceState(0, '', '?ride=' + code);
   $('join').style.display = 'none'; $('ride').style.display = 'flex';
   map = L.map('map').setView([31.8, -7], 5);
   drawMap();
   map.on('dragstart', () => setFollow(false));
+  const place = latlng => {
+    draft = latlng.wrap(); $('ok').disabled = false;
+    if (draftMark) draftMark.setLatLng(draft); else draftMark = L.marker(draft, { icon: flag() }).addTo(map);
+  };
+  map.on('click', e => picking && place(e.latlng));
+  // Press and hold anywhere on the map (right-click on a computer)
+  const hold = latlng => { if (!picking) setPicking(true); place(latlng); navigator.vibrate?.(50); };
+  map.on('contextmenu', e => hold(e.latlng));
+  // Own long-press timer, so it works on phones that do not send 'contextmenu'
+  const box = map.getContainer();
+  let timer, start;
+  const cancel = () => clearTimeout(timer);
+  box.addEventListener('pointerdown', e => {
+    cancel();
+    if (!e.isPrimary || e.button) return;
+    start = e;
+    timer = setTimeout(() => hold(map.mouseEventToLatLng(start)), 600);
+  }, true);
+  box.addEventListener('pointermove', e => { if (start && Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) > 10) cancel(); }, true);
+  for (const type of ['pointerup', 'pointercancel']) box.addEventListener(type, cancel, true);
+  map.on('zoomstart dragstart', cancel);
   connect(); gps(); wake();
 };
 
@@ -144,13 +215,14 @@ function connect() {
   ws.onclose = () => { if (!left) { status(); setTimeout(connect, 3000); } };
 }
 
-function status(gpsError) {
+function status(note) {
+  gpsNote = note;
   const ok = ws && ws.readyState === 1;
-  $('status').textContent = `Ride ${code} · ` + (!ok ? '⚠️ No connection, retrying' : gpsError || (pos ? 'Sharing location' : 'Waiting for GPS'));
+  $('status').textContent = `${t('ride')} ${code} · ` + (!ok ? t('offline') : note ? t(note) : t(pos ? 'sharing' : 'waiting'));
 }
 
 function gps() {
-  if (!navigator.geolocation) return status('⚠️ No GPS on this device');
+  if (!navigator.geolocation) return status('nogps');
   let fixAt = 0;
   watch = navigator.geolocation.watchPosition(p => {
     pos = { lat: p.coords.latitude, lng: p.coords.longitude };
@@ -158,7 +230,7 @@ function gps() {
     if (following) map.setView([pos.lat, pos.lng], Math.max(map.getZoom(), 15));
     if (Date.now() - fixAt > 3000) { fixAt = Date.now(); sendPos(); }
     status();
-  }, err => status(err.code === 1 ? '⚠️ Allow location access' : '⚠️ GPS signal lost'), { enableHighAccuracy: true, maximumAge: 5000 });
+  }, err => status(err.code === 1 ? 'allow' : 'gpslost'), { enableHighAccuracy: true, maximumAge: 5000 });
 }
 // A parked phone may report no movement, so confirm the position while GPS still answers
 setInterval(() => { if (!left && code && !document.hidden) navigator.geolocation?.getCurrentPosition(p => {
@@ -171,23 +243,28 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && co
 const km = d => d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km';
 const el = (text, cls) => { const s = document.createElement('span'); s.textContent = text; if (cls) s.className = cls; return s; };
 
+const flag = () => L.divIcon({ className: 'leaflet-pin', html: el('🏁', 'flag'), iconSize: [40, 40], iconAnchor: [8, 36] });
+
 function render() {
   const leader = state.riders.find(r => r.leader && r.lat != null);
   const alerts = [], seen = {};
+  const add = (key, text, first) => alerts[first ? 'unshift' : 'push']({ key, text });
   $('list').replaceChildren(...state.riders.map(r => {
     const me = r.id === id;
     const far = leader && r.lat != null && !r.leader ? map.distance([r.lat, r.lng], [leader.lat, leader.lng]) : null;
     const lost = !r.online || r.age > STALE;
-    let text = r.lat == null ? 'No GPS yet' : lost ? `Signal lost (${r.age}s ago)` : r.leader ? 'Leader' : far != null ? km(far) + ' from leader' : 'Online';
+    // Flag above BEHIND, clear only well below it, so the voice does not repeat at the boundary
+    if (far > BEHIND) behind.add(r.id); else if (far == null || far < BEHIND * 0.8) behind.delete(r.id);
+    let text = r.lat == null ? t('nofix') : lost ? t('lostago', { s: r.age }) : r.leader ? t('leader') : far != null ? t('fromlead', { d: km(far) }) : t('online');
     let cls = lost ? 'warn' : '';
-    if (ICON[r.status]) { text = ICON[r.status] + ' · ' + text; cls = 'warn'; if (!me) alerts.push(`${r.name}: ${ICON[r.status]}`); }
-    if (far > BEHIND) { cls = 'bad'; if (!me) alerts.push(`${r.name} is ${km(far)} from the leader`); }
-    if (lost && !me && r.lat != null) alerts.push(`${r.name}: signal lost`);
-    if (r.sos) { text = '🆘 SOS · ' + text; cls = 'bad'; alerts.unshift(`🆘 ${r.name} needs help`); }
+    if (ICON[r.status]) { text = t(r.status) + ' · ' + text; cls = 'warn'; if (!me) add(r.status + r.id, `${r.name}: ${t(r.status)}`); }
+    if (behind.has(r.id)) { cls = 'bad'; if (!me) add('far' + r.id, t('abehind', { n: r.name, d: km(far) })); }
+    if (lost && !me && r.lat != null) add('lost' + r.id, t('alost', { n: r.name }));
+    if (r.sos) { text = '🆘 SOS · ' + text; cls = 'bad'; if (!me) add('sos' + r.id, t('asos', { n: r.name }), true); }
     if (r.lat != null) {
       seen[r.id] = 1;
       const color = r.sos ? '#e00' : lost ? '#999' : me ? '#06f' : r.leader ? '#f60' : '#093';
-      const pin = el(r.sos ? '🆘' : r.status ? ICON[r.status].split(' ')[0] : (r.name[0] || '?').toUpperCase(), 'pin');
+      const pin = el(r.sos ? '🆘' : ICON[r.status] || (r.name[0] || '?').toUpperCase(), 'pin');
       pin.style.background = color;
       const box = document.createElement('div'); box.append(pin, el(r.name, 'tag'));
       const icon = L.divIcon({ className: 'leaflet-pin', html: box, iconSize: [40, 40], iconAnchor: [20, 20] });
@@ -195,26 +272,60 @@ function render() {
       m.setLatLng([r.lat, r.lng]).setIcon(icon);
     }
     const row = document.createElement('div'); row.className = 'r';
-    row.append(el(r.name + (me ? ' (you)' : '')), el(text, cls));
+    row.append(el(r.name + (me ? ` (${t('you')})` : '')), el(text, cls));
     row.onclick = () => { if (r.lat != null) { setFollow(false); map.setView([r.lat, r.lng], 16); } };
     return row;
   }));
   for (const k in marks) if (!seen[k]) { marks[k].remove(); delete marks[k]; }
-  if (meetMark) { meetMark.remove(); meetMark = null; }
-  if (state.meet) {
-    meetMark = L.marker([state.meet.lat, state.meet.lng], { icon: L.divIcon({ className: 'leaflet-pin', html: el('🏁', 'flag'), iconSize: [40, 40], iconAnchor: [8, 36] }) }).addTo(map);
-    const a = document.createElement('a');
-    a.href = `https://www.google.com/maps/dir/?api=1&destination=${state.meet.lat},${state.meet.lng}`;
-    a.target = '_blank'; a.textContent = 'Meeting point: navigate';
-    meetMark.bindPopup(a);
+
+  const key = state.meet ? state.meet.lat + ',' + state.meet.lng : '';
+  if (key !== meetKey) {
+    meetKey = key; routeAt = 0; routeInfo = '';
+    meetMark?.remove(); meetMark = null; routeLine?.remove(); routeLine = null;
+    if (state.meet) {
+      meetMark = L.marker([state.meet.lat, state.meet.lng], { icon: flag() }).addTo(map);
+      $('gmaps').href = `https://www.google.com/maps/dir/?api=1&destination=${key}`;
+      speak(t('ameet'));
+      if (routing) getRoute();
+    } else setRouting(false);
   }
+  card();
+
   $('alert').style.display = alerts.length ? 'block' : 'none';
-  $('alert').textContent = alerts.join(' · ');
-  const key = state.riders.filter(r => r.sos && r.id !== id).map(r => r.id).join();
-  if (key && key !== lastAlert) navigator.vibrate?.([500, 200, 500]);
-  lastAlert = key;
-  $('grip').textContent = `${$('list').classList.contains('open') ? '▼' : '▲'} Riders (${state.riders.length})`;
+  $('alert').textContent = alerts.map(a => a.text).join(' · ');
+  for (const a of alerts) if (!said.has(a.key)) { speak(a.text); if (a.key.startsWith('sos')) navigator.vibrate?.([500, 200, 500]); }
+  said = new Set(alerts.map(a => a.key));
+  $('grip').textContent = `${$('list').classList.contains('open') ? '▼' : '▲'} ${t('riders')} (${state.riders.length})`;
 }
+
+function card() {
+  $('card').style.display = state.meet && !picking ? 'flex' : 'none';
+  $('info').textContent = routeInfo ? (T[lang][routeInfo] || routeInfo) : t('flag');
+}
+function setRouting(on) {
+  routing = on; $('route').classList.toggle('on', on);
+  if (!on) { routeLine?.remove(); routeLine = null; routeInfo = ''; routeAt = 0; }
+}
+// Road route from OpenStreetMap's free demo router (OSRM)
+async function getRoute() {
+  const meet = state.meet, asked = meetKey;
+  if (!meet || !pos) { routeInfo = 'waiting'; return card(); }
+  routeAt = Date.now();
+  if (!routeLine) { routeInfo = 'loading'; card(); }
+  try {
+    const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${pos.lng},${pos.lat};${meet.lng},${meet.lat}?overview=full&geometries=geojson`, { signal: AbortSignal.timeout(10000) });
+    const r = (await res.json()).routes[0];
+    if (!routing || asked !== meetKey) return;
+    const line = r.geometry.coordinates.map(c => [c[1], c[0]]);
+    const first = !routeLine;
+    routeLine?.remove();
+    routeLine = L.polyline(line, { color: '#3b82f6', weight: 7, opacity: .9 }).addTo(map);
+    routeInfo = `${km(r.distance)} · ${Math.max(1, Math.round(r.duration / 60))} ${t('min')}`;
+    if (first) { setFollow(false); map.fitBounds(line, { paddingTopLeft: [30, 190], paddingBottomRight: [30, 230] }); }
+  } catch { if (routing && asked === meetKey) routeInfo = 'noroute'; }
+  card();
+}
+setInterval(() => { if (routing && !document.hidden && Date.now() - routeAt > 60000) getRoute(); }, 5000);
 
 function fit() {
   const pts = state.riders.filter(r => r.lat != null).map(r => [r.lat, r.lng]);
@@ -234,15 +345,39 @@ for (const b of document.querySelectorAll('#quick button')) b.onclick = () => {
   document.querySelectorAll('#quick button').forEach(x => x.classList.toggle('on', x.dataset.s === myStatus));
   send({ type: 'status', value: myStatus });
 };
-$('meet').onclick = () => {
-  const c = map.getCenter();
-  if (confirm('Set the meeting point at the centre of the map for everyone?')) send({ type: 'meet', lat: c.lat, lng: c.wrap().lng });
+function setPicking(on) {
+  picking = on; draft = null; draftMark?.remove(); draftMark = null;
+  $('picker').style.display = on ? 'flex' : 'none'; $('ok').disabled = true;
+  if (on) setFollow(false);
+  card();
+}
+$('meet').onclick = () => setPicking(!picking);
+$('no').onclick = () => setPicking(false);
+$('ok').onclick = () => { if (draft) send({ type: 'meet', lat: draft.lat, lng: draft.lng }); setPicking(false); };
+$('route').onclick = () => { setRouting(!routing); if (routing) getRoute(); else card(); };
+$('clear').onclick = () => { if (confirm(t('remove'))) send({ type: 'meet' }); };
+$('voice').onclick = () => {
+  voiceOn = !voiceOn; store.set('voice', voiceOn ? '1' : '0'); $('voice').textContent = voiceOn ? '🔊' : '🔇';
+  if (!voiceOn) window.speechSynthesis?.cancel();
 };
+$('voice').textContent = voiceOn ? '🔊' : '🔇';
+
+function applyLang() {
+  document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  for (const e of document.querySelectorAll('[data-t]')) e.textContent = t(e.dataset.t);
+  for (const e of document.querySelectorAll('[data-ph]')) e.placeholder = t(e.dataset.ph);
+  for (const e of document.querySelectorAll('#quick button')) e.textContent = t('q' + e.dataset.s);
+  for (const e of document.querySelectorAll('.lang')) e.value = lang;
+  $('sos').textContent = t(sos ? 'ok' : 'sos');
+  if (code) { status(gpsNote); if (routing) { routeAt = 0; } render(); }
+}
+for (const s of document.querySelectorAll('.lang')) s.onchange = () => { lang = s.value; store.set('lang', lang); applyLang(); };
+applyLang();
 // SOS needs a 1.2 second hold, so a bump or a glove brush does not trigger it
 let holdTimer;
 const setSos = on => {
   sos = on; send({ type: 'sos', on });
-  $('sos').classList.toggle('on', on); $('sos').textContent = on ? "I'm OK" : 'Hold for SOS';
+  $('sos').classList.toggle('on', on); $('sos').textContent = t(on ? 'ok' : 'sos');
 };
 const release = () => { clearTimeout(holdTimer); $('sos').classList.remove('holding'); };
 $('sos').onpointerdown = () => {
@@ -257,11 +392,11 @@ $('sos').onclick = () => { if (sos && !justSet) setSos(false); };
 $('sos').addEventListener('pointerdown', () => (justSet = !sos));
 $('invite').onclick = async () => {
   const url = location.origin + '/?ride=' + code;
-  try { if (navigator.share) await navigator.share({ title: 'Join my ride', url });
-        else { await navigator.clipboard.writeText(url); alert('Link copied'); } } catch {}
+  try { if (navigator.share) await navigator.share({ title: t('invite'), url });
+        else { await navigator.clipboard.writeText(url); alert(t('copied')); } } catch {}
 };
 $('leave').onclick = () => {
-  if (!confirm('Leave the ride and stop sharing?')) return;
+  if (!confirm(t('leave'))) return;
   left = true; send({ type: 'leave' }); navigator.geolocation.clearWatch(watch);
   location.href = '/';
 };
