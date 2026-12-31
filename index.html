@@ -3,82 +3,89 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>RidePack – Ride settings</title>
+<title>RidePack</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <style>
-:root{color-scheme:light dark;--bg:#f1f4f8;--card:#fff;--text:#17202b;--muted:#4a5766;--line:#c5ced8;--accent:#1463ff}
-@media (prefers-color-scheme:dark){:root{--bg:#10171f;--card:#1b2530;--text:#eef3f8;--muted:#a9b6c4;--line:#40505f;--accent:#6c9dff}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:16px system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
-main{max-width:480px;margin:auto;padding:24px 16px}
-h1{margin:0 0 16px;font-size:28px}
-h2{margin:20px 0 8px;font-size:14px;color:var(--muted)}
-label{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:56px;margin-bottom:8px;padding:6px 14px;background:var(--card);border-radius:14px}
-select{height:44px;padding:0 8px;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px}
-input{width:26px;height:26px;flex:none;accent-color:var(--accent)}
-button{width:100%;height:52px;margin-top:16px;border:0;border-radius:26px;background:#1463ff;color:#fff;font:600 16px system-ui,sans-serif}
-p{color:var(--muted);font-size:14px;min-height:20px}
+html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,sans-serif;background:#eeece6}
+#map{position:fixed;inset:0}
+.glass{background:rgba(80,92,105,.72);backdrop-filter:blur(10px);border:1px solid #ffffff55;box-shadow:0 4px 14px #0004;color:#fff}
+button,select{font:700 15px system-ui,sans-serif;color:#fff;border-radius:40px;cursor:pointer}
+header{position:fixed;top:calc(10px + env(safe-area-inset-top));left:11px;right:11px;display:flex;align-items:center;gap:8px;padding:8px 8px 8px 16px;border-radius:40px;font-size:14px}
+header span{flex:1}
+header button,header select{height:44px;min-width:44px}
+option{color:#000}
+.bottom{position:fixed;left:0;right:0;bottom:0}
+.side{display:flex;flex-direction:column;gap:10px;align-items:flex-end;padding:0 10px 10px}
+.side button{width:52px;height:52px;font-size:24px}
+.row{display:flex;gap:8px;margin-top:8px}
+.row button{flex:1;min-height:48px}
+.row .big{min-height:72px;font-size:16px;touch-action:none;user-select:none}
+.panel{border-radius:32px 32px 0 0;padding:12px 12px calc(12px + env(safe-area-inset-bottom));text-align:center;font-weight:700}
+#speed{position:absolute;left:11px;bottom:calc(100% + 10px);width:82px;height:82px;border-radius:50%;border:4px solid #ff7a00;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px}
+#speed b{font-size:28px}
+#toast{position:fixed;top:100px;left:20px;right:20px;text-align:center;padding:12px;border-radius:16px;background:#17202b;color:#fff}
+dialog{border:0;border-radius:24px;padding:24px;text-align:center}
+dialog button{padding:14px 32px;border:0;margin:4px;background:#5d6b7a}
+[hidden]{display:none}
 </style>
 </head>
 <body>
-<main>
-<h1>Ride settings</h1>
-<form id="settings">
-<h2>Map</h2>
-<label>Map rotation<select name="mapRotation"><option value="heading">Heading up</option><option value="north">North up</option></select></label>
-<label>Units<select name="units"><option value="km">km / km/h</option><option value="mi">miles / mph</option></select></label>
-<label>Battery saver<input type="checkbox" name="batterySaver"></label>
-<h2>Group safety</h2>
-<label>Fell-behind alert<select name="behindMeters"><option value="500">500 m</option><option value="1000">1 km</option><option value="2000">2 km</option></select></label>
-<label>Unexpected stop check<input type="checkbox" name="stopCheck" checked></label>
-<label>Voice announcements<input type="checkbox" name="voice" checked></label>
-<label>Who sees my location<select name="visibility"><option value="members">Ride members</option><option value="leader">Leader only</option><option value="nobody">Nobody</option></select></label>
-<h2>Trip</h2>
-<label>Show leader’s route<input type="checkbox" name="leaderRoute" checked></label>
-<label>Ride summary at the end<input type="checkbox" name="summary" checked></label>
-</form>
-<button type="button" id="download">Download settings</button>
-<p id="status" role="status"></p>
-</main>
+<div id="map"></div>
+<header class="glass"><span>Ride LDETWJ · Demo</span>
+<select class="glass" aria-label="Language"><option>EN</option><option>FR</option><option>AR</option></select>
+<button class="glass" id="share" aria-label="Share ride link">🔗</button>
+<button class="glass" id="leave" aria-label="Leave ride">✕</button></header>
+<div id="toast" role="status" hidden></div>
+<div class="bottom">
+<div class="side">
+<button class="glass" id="sound" aria-label="Sound">🔊</button>
+<button class="glass" id="theme" aria-label="Theme">🌗</button>
+<button class="glass" id="riders" aria-label="Riders">👥</button>
+<button class="glass" id="center" aria-label="Recenter or turn map" style="background:#4f86f0">🎯</button>
+</div>
+<div style="position:relative">
+<div id="speed" class="glass"><b>0</b>km/h</div>
+<div class="panel glass">▲ Riders (1)
+<div class="row"><button class="glass msg">⛽ Fuel</button><button class="glass msg">☕ Break</button><button class="glass msg">🔧 Problem</button></div>
+<div class="row"><button class="big glass" id="meet" style="background:#4a6fdc">📍 Meeting point</button><button class="big glass" id="sos" style="background:#d93448">Hold for SOS</button></div>
+</div></div></div>
+<dialog id="ask"><h2>Leave ride?</h2><form method="dialog"><button value="stay">Stay</button><button value="leave" style="background:#c81e35">Leave</button></form></dialog>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
-const KEY = 'ridepack-settings';
-const form = document.getElementById('settings');
-const status = document.getElementById('status');
-const fields = [...form.elements];
+const $ = id => document.getElementById(id);
+let timer, map, marker, pos = [-6.66, 34.256], heading = 0, headingUp = false;
+function toast(text){ const t=$('toast'); t.textContent=text; t.hidden=false; clearTimeout(t.timer); t.timer=setTimeout(()=>t.hidden=true,2500); }
 
-const read = () => Object.fromEntries(fields.map(f =>
-  [f.name, f.type === 'checkbox' ? f.checked : f.value]));
+if (window.maplibregl) {
+  map = new maplibregl.Map({container:'map', style:'https://tiles.openfreemap.org/styles/liberty', center:pos, zoom:15});
+  marker = new maplibregl.Marker({color:'#0a66ff'}).setLngLat(pos).addTo(map);
+} else toast('Map could not load. Check your connection.');
 
-try {
-  const saved = JSON.parse(localStorage.getItem(KEY)) || {};
-  fields.forEach(f => {
-    if (!(f.name in saved)) return;
-    if (f.type === 'checkbox') f.checked = saved[f.name];
-    else f.value = saved[f.name];
-  });
-} catch (e) { /* storage unavailable: keep defaults */ }
+navigator.geolocation?.watchPosition(({coords:c}) => {
+  pos = [c.longitude, c.latitude];
+  $('speed').firstChild.textContent = Math.round((c.speed || 0) * 3.6);
+  if (Number.isFinite(c.heading)) heading = c.heading;
+  marker?.setLngLat(pos);
+  map?.easeTo({center:pos, bearing: headingUp ? heading : 0});
+}, () => toast('Location is off'), {enableHighAccuracy:true});
 
-form.addEventListener('change', () => {
-  const settings = read();
-  try {
-    localStorage.setItem(KEY, JSON.stringify(settings));
-    status.textContent = 'Saved';
-  } catch (e) {
-    status.textContent = 'Couldn’t save on this device';
-  }
-  // Your app can listen for this and apply the new values
-  window.dispatchEvent(new CustomEvent('ridepack:settings', { detail: settings }));
+addEventListener('deviceorientationabsolute', e => {
+  if (headingUp && e.alpha !== null && Number($('speed').firstChild.textContent) < 8)
+    map?.setBearing((360 - e.alpha) % 360);
 });
 
-document.getElementById('download').addEventListener('click', () => {
-  const blob = new Blob([JSON.stringify(read(), null, 2)], { type: 'application/json' });
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(blob);
-  link.download = 'ridepack-settings.json';
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-});
+$('center').onclick = () => {
+  headingUp = !headingUp;
+  map?.easeTo({center:pos, bearing: headingUp ? heading : 0});
+  toast(headingUp ? 'Map turns with you' : 'North up');
+};
+$('leave').onclick = () => { $('ask').returnValue=''; $('ask').showModal(); };
+$('ask').onclose = () => { if ($('ask').returnValue === 'leave') toast('Demo: you left the ride'); };
+document.querySelectorAll('.msg,#meet').forEach(b => b.onclick = () => toast('Demo: nothing was sent to riders'));
+['share','sound','theme','riders'].forEach(id => $(id).onclick = () => toast('Not connected yet'));
+const sos = $('sos');
+sos.onpointerdown = () => timer = setTimeout(() => toast('Demo only: NO SOS was sent'), 1500);
+sos.onpointerup = sos.onpointerleave = sos.onpointercancel = () => clearTimeout(timer);
 </script>
 </body>
 </html>
