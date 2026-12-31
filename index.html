@@ -38,6 +38,8 @@ button:active{transform:scale(.93)}
 #grip{display:block;width:100%;background:none;padding:6px;font-size:13px;color:#9aa3b2}
 #list{max-height:30dvh;overflow:auto;display:none;margin-bottom:8px}#list.open{display:block}
 .r{display:flex;justify-content:space-between;gap:8px;padding:12px;border-radius:14px;background:#ffffff0f;margin-bottom:6px}
+.r{flex-wrap:wrap}.clear{width:100%;background:#16a34a;border-radius:12px;padding:10px}
+#toast{display:none;position:absolute;z-index:1001;left:50%;top:45%;transform:translateX(-50%);padding:10px 16px;border-radius:14px;font-weight:700;white-space:nowrap}
 .warn{color:#fbbf24}.bad{color:#ff6b6b;font-weight:700}
 #quick{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px}
 #quick button{background:#ffffff14;border-radius:14px;padding:10px 4px;font-size:14px}
@@ -77,6 +79,7 @@ select{font:inherit;color:#fff;background:#232734;border:1px solid #2c313d;borde
 </form>
 <div id="ride">
   <div id="map"></div>
+  <div id="toast" class="glass"></div>
   <div id="head">
     <div id="top" class="glass"><div id="status"></div><select class="lang" aria-label="Language"><option value="en">EN</option><option value="fr">FR</option><option value="ar">عربي</option></select><button id="invite">🔗</button><button id="leave">✕</button></div>
     <div id="alert"></div>
@@ -118,6 +121,7 @@ const T = {
     meet: '📍 Meeting point', sos: 'Hold for SOS', ok: "I'm OK", riders: 'Riders', you: 'you', nofix: 'No GPS yet', lostago: 'Signal lost ({s}s ago)', leader: 'Leader', fromlead: '{d} from leader', online: 'Online',
     abehind: '{n} is {d} behind the leader', alost: '{n}: signal lost', asos: '🆘 {n} needs help', ameet: 'New meeting point set',
     tap: 'Set the meeting point here? Tap elsewhere to move it', route: '🧭 Route', loading: 'Finding route…', noroute: 'Route unavailable, use Google Maps', flag: '🏁 Meeting point', min: 'min (car estimate)',
+    resolve: '✓ Cancel problem', resolveq: 'Cancel the alert for {n}? Only after checking they are safe.', cleared: 'The leader cancelled your alert', alone: 'No friends yet. Tap 🔗 to invite',
     remove: 'Remove the meeting point for everyone?', leave: 'Leave the ride and stop sharing?', badcode: 'A ride code is 6 letters or numbers', copied: 'Link copied', invite: 'Join my ride' },
   fr: { name: 'Votre nom', code: 'Code de balade (vide = nouvelle)', start: 'Démarrer / Rejoindre',
     privacy: 'Votre position en direct est visible par toute personne ayant le code. Gardez cet écran ouvert en roulant, téléphone fixé.',
@@ -126,6 +130,7 @@ const T = {
     meet: '📍 Point de rendez-vous', sos: 'Maintenir SOS', ok: 'Tout va bien', riders: 'Motards', you: 'vous', nofix: 'Pas encore de GPS', lostago: 'Signal perdu (il y a {s}s)', leader: 'Chef', fromlead: 'à {d} du chef', online: 'En ligne',
     abehind: '{n} est à {d} derrière le chef', alost: '{n} : signal perdu', asos: '🆘 {n} a besoin d’aide', ameet: 'Nouveau point de rendez-vous',
     tap: 'Point ici ? Touchez ailleurs pour le déplacer', route: '🧭 Itinéraire', loading: 'Calcul de l’itinéraire…', noroute: 'Itinéraire indisponible, utilisez Google Maps', flag: '🏁 Rendez-vous', min: 'min (estimation voiture)',
+    resolve: '✓ Annuler le problème', resolveq: 'Annuler l’alerte de {n} ? Seulement après avoir vérifié qu’il va bien.', cleared: 'Le chef a annulé votre alerte', alone: 'Pas encore d’amis. Touchez 🔗 pour inviter',
     remove: 'Supprimer le point pour tout le monde ?', leave: 'Quitter la balade et arrêter le partage ?', badcode: 'Le code comporte 6 lettres ou chiffres', copied: 'Lien copié', invite: 'Rejoins ma balade' },
   ar: { name: 'اسمك', code: 'رمز الرحلة (فارغ = رحلة جديدة)', start: 'ابدأ / انضم للرحلة',
     privacy: 'موقعك المباشر يظهر لكل من لديه رمز الرحلة. أبقِ الشاشة مفتوحة أثناء القيادة مع تثبيت الهاتف.',
@@ -134,6 +139,7 @@ const T = {
     meet: '📍 نقطة التجمع', sos: 'اضغط مطولاً SOS', ok: 'أنا بخير', riders: 'الدراجون', you: 'أنت', nofix: 'لا يوجد GPS بعد', lostago: 'انقطعت الإشارة (منذ {s} ث)', leader: 'القائد', fromlead: 'على بعد {d} من القائد', online: 'متصل',
     abehind: '{n} متأخر عن القائد بمسافة {d}', alost: '{n}: انقطعت الإشارة', asos: '🆘 {n} يحتاج إلى المساعدة', ameet: 'تم تحديد نقطة تجمع جديدة',
     tap: 'نقطة التجمع هنا؟ المس مكاناً آخر لتغييرها', route: '🧭 المسار', loading: 'جارٍ حساب المسار…', noroute: 'المسار غير متاح، استعمل خرائط Google', flag: '🏁 نقطة التجمع', min: 'دقيقة (تقدير بالسيارة)',
+    resolve: '✓ إلغاء المشكلة', resolveq: 'إلغاء تنبيه {n}؟ فقط بعد التأكد من سلامته.', cleared: 'قام القائد بإلغاء تنبيهك', alone: 'لا يوجد أصدقاء بعد. المس 🔗 للدعوة',
     remove: 'حذف نقطة التجمع للجميع؟', leave: 'مغادرة الرحلة وإيقاف المشاركة؟', badcode: 'رمز الرحلة من 6 أحرف أو أرقام', copied: 'تم نسخ الرابط', invite: 'انضم إلى رحلتي' }
 };
 const ICON = { fuel: '⛽', break: '☕', problem: '🔧' };
@@ -211,7 +217,11 @@ const sendPos = () => pos && send({ type: 'pos', ...pos });
 function connect() {
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
   ws.onopen = () => { send({ type: 'join', code, id, name }); sendPos(); if (sos) send({ type: 'sos', on: true }); if (myStatus) send({ type: 'status', value: myStatus }); status(); };
-  ws.onmessage = e => { state = JSON.parse(e.data); render(); };
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.type === 'resolved') return resolved();
+    state = m; render();
+  };
   ws.onclose = () => { if (!left) { status(); setTimeout(connect, 3000); } };
 }
 
@@ -221,12 +231,28 @@ function status(note) {
   $('status').textContent = `${t('ride')} ${code} · ` + (!ok ? t('offline') : note ? t(note) : t(pos ? 'sharing' : 'waiting'));
 }
 
+// GPS wobbles by several metres even when parked: skip vague fixes and tiny moves
+function steady(c) {
+  if (pos && (c.accuracy > 50 || L.latLng(pos.lat, pos.lng).distanceTo([c.latitude, c.longitude]) < Math.max(10, c.accuracy / 2))) return false;
+  pos = { lat: c.latitude, lng: c.longitude };
+  return true;
+}
+// Average the speed, treat walking-pace noise as stopped and refresh at most every 1.5 s
+let avg = 0, shownAt = 0;
+function speed(c) {
+  const v = c.accuracy > 50 ? avg : (c.speed || 0) * 3.6;
+  avg = v < 4 ? 0 : avg ? avg * 0.6 + v * 0.4 : v;
+  if (avg && Date.now() - shownAt < 1500) return;
+  shownAt = Date.now();
+  $('kmh').textContent = Math.round(avg);
+}
+
 function gps() {
   if (!navigator.geolocation) return status('nogps');
   let fixAt = 0;
   watch = navigator.geolocation.watchPosition(p => {
-    pos = { lat: p.coords.latitude, lng: p.coords.longitude };
-    $('kmh').textContent = Math.round((p.coords.speed || 0) * 3.6);
+    speed(p.coords);
+    if (!steady(p.coords)) return status();
     if (following) map.setView([pos.lat, pos.lng], Math.max(map.getZoom(), 15));
     if (Date.now() - fixAt > 3000) { fixAt = Date.now(); sendPos(); }
     status();
@@ -234,13 +260,14 @@ function gps() {
 }
 // A parked phone may report no movement, so confirm the position while GPS still answers
 setInterval(() => { if (!left && code && !document.hidden) navigator.geolocation?.getCurrentPosition(p => {
-  pos = { lat: p.coords.latitude, lng: p.coords.longitude }; sendPos();
+  if (p.coords.accuracy <= 50 || !pos) steady(p.coords);
+  sendPos();
 }, () => {}, { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }); }, 20000);
 
 async function wake() { try { await navigator.wakeLock.request('screen'); } catch {} }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && code && !left) wake(); });
 
-const km = d => d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km';
+const km = d => d < 975 ? Math.round(d / 50) * 50 + ' m' : (d / 1000).toFixed(1) + ' km';
 const el = (text, cls) => { const s = document.createElement('span'); s.textContent = text; if (cls) s.className = cls; return s; };
 
 const flag = () => L.divIcon({ className: 'leaflet-pin', html: el('🏁', 'flag'), iconSize: [40, 40], iconAnchor: [8, 36] });
@@ -273,6 +300,12 @@ function render() {
     }
     const row = document.createElement('div'); row.className = 'r';
     row.append(el(r.name + (me ? ` (${t('you')})` : '')), el(text, cls));
+    if (!me && (r.sos || r.status) && state.riders.some(x => x.id === id && x.leader)) {
+      const b = document.createElement('button');
+      b.className = 'clear'; b.textContent = t('resolve');
+      b.onclick = e => { e.stopPropagation(); if (confirm(t('resolveq', { n: r.name }))) send({ type: 'resolve', rider: r.id }); };
+      row.append(b);
+    }
     row.onclick = () => { if (r.lat != null) { setFollow(false); map.setView([r.lat, r.lng], 16); } };
     return row;
   }));
@@ -330,14 +363,33 @@ setInterval(() => { if (routing && !document.hidden && Date.now() - routeAt > 60
 function fit() {
   const pts = state.riders.filter(r => r.lat != null).map(r => [r.lat, r.lng]);
   if (state.meet) pts.push([state.meet.lat, state.meet.lng]);
-  if (pts.length) map.fitBounds(pts, { padding: [40, 40], maxZoom: 16 });
+  if (pts.length) map.fitBounds(pts, { paddingTopLeft: [50, $('head').offsetHeight + 40], paddingBottomRight: [80, $('sheet').offsetHeight + 40], maxZoom: 16 });
+}
+function resolved() {
+  myStatus = null; send({ type: 'status', value: null });
+  document.querySelectorAll('#quick button').forEach(x => x.classList.remove('on'));
+  if (sos) setSos(false);
+  toast(t('cleared')); speak(t('cleared'));
 }
 function setFollow(on) {
   following = on; $('follow').classList.toggle('on', on);
   if (on && pos) map.setView([pos.lat, pos.lng], 16);
 }
 $('follow').onclick = () => setFollow(!following);
-$('fit').onclick = () => { setFollow(false); fit(); };
+// Friends button: show everyone on the map, clear of the panels, and open the rider list
+let toastTimer;
+function toast(text) {
+  $('toast').textContent = text; $('toast').style.display = 'block';
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => ($('toast').style.display = 'none'), 2500);
+}
+$('fit').onclick = () => {
+  setFollow(false);
+  const open = $('list').classList.toggle('open');
+  render();
+  if (!open) return;
+  if (state.riders.length < 2) toast(t('alone'));
+  fit();
+};
 $('theme').onclick = () => { night = !night; store.set('night', night ? '1' : '0'); drawMap(); };
 $('grip').onclick = () => { $('list').classList.toggle('open'); render(); };
 for (const b of document.querySelectorAll('#quick button')) b.onclick = () => {

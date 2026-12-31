@@ -63,6 +63,7 @@ wss.on('connection', ws => {
       code = m.code; id = m.id;
       const leader = old ? old.leader : ![...ride.riders.values()].some(r => r.leader);
       ride.riders.set(id, { ...old, ws, leader, name: String(m.name || 'Rider').slice(0, 20) });
+      if (old && old.resolved) { ride.riders.get(m.id).resolved = false; ws.send('{"type":"resolved"}'); }
       return broadcast(code);
     }
     const ride = rides.get(code);
@@ -71,6 +72,14 @@ wss.on('connection', ws => {
     if (m.type === 'pos' && point(m)) Object.assign(me, { lat: m.lat, lng: m.lng, seen: Date.now() });
     else if (m.type === 'sos') me.sos = !!m.on;
     else if (m.type === 'status') me.status = ['fuel', 'break', 'problem'].includes(m.value) ? m.value : null;
+    else if (m.type === 'resolve') {
+      // Only the leader can clear another rider's SOS or problem
+      const r = me.leader && ride.riders.get(m.rider);
+      if (!r) return;
+      r.sos = false; r.status = null;
+      if (r.ws.readyState === 1) r.ws.send('{"type":"resolved"}');
+      else r.resolved = true; // tell them when they reconnect
+    }
     else if (m.type === 'meet') ride.meet = point(m) ? { lat: m.lat, lng: m.lng } : null;
     else if (m.type === 'leave') {
       ride.riders.delete(id); ws.close();
