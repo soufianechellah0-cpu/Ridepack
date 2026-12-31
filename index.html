@@ -90,6 +90,10 @@ body{background:radial-gradient(circle at 15% 20%,#ff7a0055,transparent 45%),rad
 /* Keeps text readable over a bright day map */
 #top,#card,#picker,#sheet,#speed,.round{text-shadow:0 1px 3px #000a}
 #grip,#speed small{color:#e5e7eb}
+#flash{display:none;position:fixed;inset:0;z-index:5000;pointer-events:none}
+/* red, white, red, white: two flashes in one second */
+#flash.on{display:block;animation:flash 1s steps(1,end) forwards}
+@keyframes flash{0%,50%{background:#ff0000}25%,75%{background:#ffffff}100%{background:transparent}}
 </style>
 </head>
 <body>
@@ -102,6 +106,7 @@ body{background:radial-gradient(circle at 15% 20%,#ff7a0055,transparent 45%),rad
   <small data-t="privacy"></small>
 </form>
 <div id="ride">
+  <div id="flash"></div>
   <div id="map"></div>
   <div id="toast" class="glass"></div>
   <div id="head">
@@ -368,9 +373,16 @@ function render() {
 
   $('alert').style.display = alerts.length ? 'block' : 'none';
   $('alert').textContent = alerts.map(a => a.text).join(' · ');
-  for (const a of alerts) if (!said.has(a.key)) { speak(a.text); if (a.key.startsWith('sos')) navigator.vibrate?.([500, 200, 500]); }
+  for (const a of alerts) if (!said.has(a.key)) { speak(a.text); if (a.key.startsWith('sos')) { flash(); navigator.vibrate?.([500, 200, 500]); } }
   said = new Set(alerts.map(a => a.key));
   $('grip').textContent = `${$('list').classList.contains('open') ? '▼' : '▲'} ${t('riders')} (${state.riders.length})`;
+}
+
+function flash() {
+  const f = $('flash');
+  f.classList.remove('on'); void f.offsetWidth; // restart if it is already running
+  f.classList.add('on');
+  f.onanimationend = () => f.classList.remove('on');
 }
 
 function card() {
@@ -477,7 +489,7 @@ const release = () => { clearTimeout(holdTimer); $('sos').classList.remove('hold
 $('sos').onpointerdown = () => {
   if (sos) return;
   $('sos').classList.add('holding');
-  holdTimer = setTimeout(() => { release(); setSos(true); navigator.vibrate?.(300); }, 1200);
+  holdTimer = setTimeout(() => { release(); setSos(true); flash(); navigator.vibrate?.(300); }, 1200);
 };
 $('sos').onpointerup = $('sos').onpointerleave = $('sos').onpointercancel = release;
 $('sos').oncontextmenu = e => e.preventDefault();
