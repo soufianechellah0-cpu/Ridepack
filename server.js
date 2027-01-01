@@ -71,16 +71,16 @@ const pushAllowed = url => {
 const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
 
 const TEXT = {
-  en: { sos: '🆘 {n} needs help', ok: '✅ {n}: alert ended', fuel: '⛽ {n} needs fuel', break: '☕ {n} is taking a break', problem: '🔧 {n} has a problem', gap: '📏 {n} is {d} from the last rider ({l})', meet: '📍 New meeting point set' },
-  fr: { sos: '🆘 {n} a besoin d’aide', ok: '✅ {n} : alerte terminée', fuel: '⛽ {n} a besoin d’essence', break: '☕ {n} fait une pause', problem: '🔧 {n} a un problème', gap: '📏 {n} est à {d} du dernier motard ({l})', meet: '📍 Nouveau point de rendez-vous' },
-  ar: { sos: '🆘 {n} يحتاج إلى المساعدة', ok: '✅ {n}: انتهى التنبيه', fuel: '⛽ {n} يحتاج إلى وقود', break: '☕ {n} في استراحة', problem: '🔧 {n} لديه مشكلة', gap: '📏 {n} يبعد {d} عن آخر دراج ({l})', meet: '📍 تم تحديد نقطة تجمع جديدة' }
+  en: { sos: '🆘 {n} needs help', ok: '✅ {n}: alert ended', fuel: '⛽ {n} needs fuel', break: '☕ {n} is taking a break', problem: '🔧 {n} has a problem', gap: '📏 {n} is {d} from the last rider ({l})', meet: '📍 New meeting point set', stop: '✋ {n}: Stop!', gather: '🤝 {n}: Regroup!', attention: '⚠️ {n}: Watch out!' },
+  fr: { sos: '🆘 {n} a besoin d’aide', ok: '✅ {n} : alerte terminée', fuel: '⛽ {n} a besoin d’essence', break: '☕ {n} fait une pause', problem: '🔧 {n} a un problème', gap: '📏 {n} est à {d} du dernier motard ({l})', meet: '📍 Nouveau point de rendez-vous', stop: '✋ {n} : Arrêtez-vous !', gather: '🤝 {n} : Regroupez-vous !', attention: '⚠️ {n} : Attention !' },
+  ar: { sos: '🆘 {n} يحتاج إلى المساعدة', ok: '✅ {n}: انتهى التنبيه', fuel: '⛽ {n} يحتاج إلى وقود', break: '☕ {n} في استراحة', problem: '🔧 {n} لديه مشكلة', gap: '📏 {n} يبعد {d} عن آخر دراج ({l})', meet: '📍 تم تحديد نقطة تجمع جديدة', stop: '✋ {n}: توقفوا', gather: '🤝 {n}: تجمعوا', attention: '⚠️ {n}: انتبهوا' }
 };
 
 // The push itself is empty: the phone then asks /pending for the text
 function push(r, type, tag, vars = {}) {
   if (!r.sub) return;
   const body = TEXT[r.lang || 'en'][type].replace(/\{(\w)\}/g, (_, k) => vars[k]);
-  r.queue = [...(r.queue || []).filter(q => q.tag !== tag), { tag, body, urgent: type === 'sos', lang: r.lang || 'en' }].slice(-5);
+  r.queue = [...(r.queue || []).filter(q => q.tag !== tag), { tag, body, urgent: type === 'sos' || type === 'stop', lang: r.lang || 'en' }].slice(-5);
   const url = r.sub;
   const data = b64({ typ: 'JWT', alg: 'ES256' }) + '.' +
     b64({ aud: new URL(url).origin, exp: Math.floor(Date.now() / 1000) + 43200, sub: 'https://ridepack-kenitra.bonto.page' });
@@ -238,6 +238,15 @@ wss.on('connection', ws => {
     else if (m.type === 'sweep') {
       if (!me.leader || m.rider === id || !ride.riders.has(m.rider)) return;
       ride.sweep = ride.sweep === m.rider ? null : m.rider;
+    }
+    else if (m.type === 'cmd') {
+      // A quick call to the whole group: at most one every 3 seconds per rider
+      if (!['stop', 'gather', 'attention'].includes(m.cmd) || Date.now() - (me.cmdAt || 0) < 3000) return;
+      me.cmdAt = Date.now();
+      const out = JSON.stringify({ type: 'cmd', cmd: m.cmd, name: me.name });
+      for (const [other, r] of ride.riders) if (other !== id && r.ws.readyState === 1) r.ws.send(out);
+      tellOthers(ride, id, m.cmd, 'cmd' + id);
+      return;
     }
     else if (m.type === 'sos') {
       if (me.sos !== !!m.on) tellOthers(ride, id, m.on ? 'sos' : 'ok', 'sos' + id);

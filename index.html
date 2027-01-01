@@ -105,6 +105,13 @@ body{background:radial-gradient(circle at 15% 20%,#ff7a0055,transparent 45%),rad
 /* red, white, red, white: two flashes in one second */
 #flash.on{display:block;animation:flash 1s steps(1,end) forwards}
 @keyframes flash{0%,50%{background:#ff0000}25%,75%{background:#ffffff}100%{background:transparent}}
+#cmds{display:none;position:fixed;inset:0;z-index:3000;background:#0009;align-items:center;justify-content:center;padding:20px}
+#cmds.open{display:flex}
+#cmds>div{width:100%;max-width:360px;display:flex;flex-direction:column;gap:12px;padding:18px;border-radius:30px;text-align:center}
+#cmds button[data-cmd]{padding:22px;font-size:24px;border-radius:999px;border:1px solid #ffffff55}
+[data-cmd=stop]{background:#d9121f}[data-cmd=gather]{background:#0a6cff}[data-cmd=attention]{background:#f59e0b;color:#111!important}
+#cmdclose{background:#ffffff26;border-radius:999px;padding:12px}
+#alert .a.call{font-size:24px;justify-content:center;padding:10px 0}
 </style>
 </head>
 <body>
@@ -129,6 +136,7 @@ body{background:radial-gradient(circle at 15% 20%,#ff7a0055,transparent 45%),rad
   <div id="sheet" class="glass">
     <div id="speed" class="glass"><b id="kmh">0</b><small>km/h</small></div>
     <div id="side">
+      <button id="talk" class="round glass" aria-label="Voice commands">🎙️</button>
       <button id="fit" class="round glass" aria-label="Show all riders">👥</button>
       <button id="follow" class="round glass on" aria-label="Follow me">🎯</button>
     </div>
@@ -137,6 +145,15 @@ body{background:radial-gradient(circle at 15% 20%,#ff7a0055,transparent 45%),rad
     <div id="list"></div>
     <div id="quick"><button data-s="fuel"></button><button data-s="break"></button><button data-s="problem"></button></div>
     <div id="bar"><button id="meet" data-t="meet"></button><button id="sos"></button></div>
+  </div>
+  <div id="cmds">
+    <div class="glass">
+      <p id="heard"></p>
+      <button data-cmd="stop"></button>
+      <button data-cmd="gather"></button>
+      <button data-cmd="attention"></button>
+      <button id="cmdclose">✕</button>
+    </div>
   </div>
   <div id="settings">
     <div id="panel" class="glass">
@@ -187,7 +204,7 @@ const T = {
     sweep: 'Sweep', mksweep: '🧹 Make sweep (last rider)', unsweep: 'Remove sweep', stopped: 'Stopped {m} min', astopped: '{n} has stopped',
     resolve: '✓ Cancel problem', resolveq: 'Cancel the alert for {n}? Only after checking they are safe.', cleared: 'The leader cancelled your alert', alone: 'No friends yet. Tap 🔗 to invite',
     remove: 'Remove the meeting point for everyone?', leave: 'Leave the ride and stop sharing?', badcode: 'A ride code is 6 letters or numbers', copied: 'Link copied', invite: 'Join my ride',
-    settings: '⚙️ Settings', slang: 'Language', svoice: 'Voice alerts', snight: 'Night map', srotate: 'Rotate map with my direction', sflash: 'Red flash on SOS', sgap: 'Distance alert', bgtitle: '📡 Background tracking', bgintro: 'A web page cannot send your position while the phone is locked or in another app. The free app Traccar Client can do it for you.', bg1: 'Install Traccar Client from Google Play.', bg2: 'Copy the two values above into its Server URL and Device identifier.', bg3: 'Set accuracy High, distance 0, interval 10, and allow location all the time and unrestricted battery.', bg4: 'Join your ride here first, then switch tracking on. Switch it off after the ride.', bgon: '✅ Background position received {s}s ago', bgoff: 'No background position received yet', copiedv: 'Copied', snotify: 'Notifications when the app is closed', non: '✅ Notifications on', noff: 'Notifications off', nblocked: '⚠️ Blocked: allow notifications for this site in your browser settings', nno: '⚠️ This browser cannot show notifications', agap: '📏 {n} is {d} from the last rider ({l})' },
+    settings: '⚙️ Settings', slang: 'Language', svoice: 'Voice alerts', snight: 'Night map', srotate: 'Rotate map with my direction', sflash: 'Red flash on SOS', sgap: 'Distance alert', bgtitle: '📡 Background tracking', bgintro: 'A web page cannot send your position while the phone is locked or in another app. The free app Traccar Client can do it for you.', bg1: 'Install Traccar Client from Google Play.', bg2: 'Copy the two values above into its Server URL and Device identifier.', bg3: 'Set accuracy High, distance 0, interval 10, and allow location all the time and unrestricted battery.', bg4: 'Join your ride here first, then switch tracking on. Switch it off after the ride.', bgon: '✅ Background position received {s}s ago', bgoff: 'No background position received yet', copiedv: 'Copied', stop: '✋ Stop!', gather: '🤝 Regroup!', attention: '⚠️ Watch out!', say: 'Tap a button, or say it', listening: '🎙️ Listening… say: stop, gather or attention', sent: 'Sent to the group', snotify: 'Notifications when the app is closed', non: '✅ Notifications on', noff: 'Notifications off', nblocked: '⚠️ Blocked: allow notifications for this site in your browser settings', nno: '⚠️ This browser cannot show notifications', agap: '📏 {n} is {d} from the last rider ({l})' },
   fr: { name: 'Votre nom', code: 'Code de balade (vide = nouvelle)', start: 'Démarrer / Rejoindre',
     privacy: 'Votre position en direct est visible par toute personne ayant le code. Gardez cet écran ouvert en roulant, téléphone fixé.',
     ride: 'Balade', offline: '⚠️ Pas de connexion, nouvel essai', sharing: 'Position partagée', waiting: 'Attente du GPS', nogps: '⚠️ Pas de GPS sur cet appareil', allow: '⚠️ Autorisez la localisation', gpslost: '⚠️ Signal GPS perdu',
@@ -198,7 +215,7 @@ const T = {
     sweep: 'Serre-file', mksweep: '🧹 Nommer serre-file', unsweep: 'Retirer le serre-file', stopped: 'Arrêté depuis {m} min', astopped: '{n} s’est arrêté',
     resolve: '✓ Annuler le problème', resolveq: 'Annuler l’alerte de {n} ? Seulement après avoir vérifié qu’il va bien.', cleared: 'Le chef a annulé votre alerte', alone: 'Pas encore d’amis. Touchez 🔗 pour inviter',
     remove: 'Supprimer le point pour tout le monde ?', leave: 'Quitter la balade et arrêter le partage ?', badcode: 'Le code comporte 6 lettres ou chiffres', copied: 'Lien copié', invite: 'Rejoins ma balade',
-    settings: '⚙️ Réglages', slang: 'Langue', svoice: 'Alertes vocales', snight: 'Carte de nuit', srotate: 'Tourner la carte selon ma direction', sflash: 'Flash rouge SOS', sgap: 'Alerte de distance', bgtitle: '📡 Suivi en arrière-plan', bgintro: 'Une page web ne peut pas envoyer votre position quand le téléphone est verrouillé ou sur une autre appli. L’appli gratuite Traccar Client peut le faire.', bg1: 'Installez Traccar Client depuis Google Play.', bg2: 'Copiez les deux valeurs ci-dessus dans Server URL et Device identifier.', bg3: 'Précision High, distance 0, intervalle 10, localisation « toujours » et batterie sans restriction.', bg4: 'Rejoignez d’abord la balade ici, puis activez le suivi. Désactivez-le après la balade.', bgon: '✅ Position en arrière-plan reçue il y a {s}s', bgoff: 'Aucune position en arrière-plan reçue', copiedv: 'Copié', snotify: 'Notifications application fermée', non: '✅ Notifications activées', noff: 'Notifications désactivées', nblocked: '⚠️ Bloquées : autorisez les notifications de ce site dans le navigateur', nno: '⚠️ Ce navigateur ne peut pas afficher de notifications', agap: '📏 {n} est à {d} du dernier motard ({l})' },
+    settings: '⚙️ Réglages', slang: 'Langue', svoice: 'Alertes vocales', snight: 'Carte de nuit', srotate: 'Tourner la carte selon ma direction', sflash: 'Flash rouge SOS', sgap: 'Alerte de distance', bgtitle: '📡 Suivi en arrière-plan', bgintro: 'Une page web ne peut pas envoyer votre position quand le téléphone est verrouillé ou sur une autre appli. L’appli gratuite Traccar Client peut le faire.', bg1: 'Installez Traccar Client depuis Google Play.', bg2: 'Copiez les deux valeurs ci-dessus dans Server URL et Device identifier.', bg3: 'Précision High, distance 0, intervalle 10, localisation « toujours » et batterie sans restriction.', bg4: 'Rejoignez d’abord la balade ici, puis activez le suivi. Désactivez-le après la balade.', bgon: '✅ Position en arrière-plan reçue il y a {s}s', bgoff: 'Aucune position en arrière-plan reçue', copiedv: 'Copié', stop: '✋ Arrêtez-vous !', gather: '🤝 Regroupez-vous !', attention: '⚠️ Attention !', say: 'Touchez un bouton, ou dites-le', listening: '🎙️ J’écoute… dites : stop, regroupez ou attention', sent: 'Envoyé au groupe', snotify: 'Notifications application fermée', non: '✅ Notifications activées', noff: 'Notifications désactivées', nblocked: '⚠️ Bloquées : autorisez les notifications de ce site dans le navigateur', nno: '⚠️ Ce navigateur ne peut pas afficher de notifications', agap: '📏 {n} est à {d} du dernier motard ({l})' },
   ar: { name: 'اسمك', code: 'رمز الرحلة (فارغ = رحلة جديدة)', start: 'ابدأ / انضم للرحلة',
     privacy: 'موقعك المباشر يظهر لكل من لديه رمز الرحلة. أبقِ الشاشة مفتوحة أثناء القيادة مع تثبيت الهاتف.',
     ride: 'الرحلة', offline: '⚠️ لا يوجد اتصال، جارٍ المحاولة', sharing: 'يتم مشاركة موقعك', waiting: 'في انتظار GPS', nogps: '⚠️ لا يوجد GPS في هذا الجهاز', allow: '⚠️ اسمح بالوصول إلى الموقع', gpslost: '⚠️ انقطعت إشارة GPS',
@@ -209,7 +226,7 @@ const T = {
     sweep: 'الدراج الأخير', mksweep: '🧹 تعيينه دراجاً أخيراً', unsweep: 'إلغاء دور الأخير', stopped: 'متوقف منذ {m} د', astopped: '{n} توقف',
     resolve: '✓ إلغاء المشكلة', resolveq: 'إلغاء تنبيه {n}؟ فقط بعد التأكد من سلامته.', cleared: 'قام القائد بإلغاء تنبيهك', alone: 'لا يوجد أصدقاء بعد. المس 🔗 للدعوة',
     remove: 'حذف نقطة التجمع للجميع؟', leave: 'مغادرة الرحلة وإيقاف المشاركة؟', badcode: 'رمز الرحلة من 6 أحرف أو أرقام', copied: 'تم نسخ الرابط', invite: 'انضم إلى رحلتي',
-    settings: '⚙️ الإعدادات', slang: 'اللغة', svoice: 'التنبيهات الصوتية', snight: 'الخريطة الليلية', srotate: 'تدوير الخريطة مع اتجاهي', sflash: 'الوميض الأحمر عند SOS', sgap: 'تنبيه المسافة', bgtitle: '📡 العمل في الخلفية', bgintro: 'صفحة الويب لا تستطيع إرسال موقعك عندما يكون الهاتف مقفلاً أو على تطبيق آخر. التطبيق المجاني Traccar Client يقوم بذلك.', bg1: 'ثبّت Traccar Client من Google Play.', bg2: 'انسخ القيمتين أعلاه في خانتي Server URL و Device identifier.', bg3: 'اختر الدقة High والمسافة 0 والفاصل 10، واسمح بالموقع «طوال الوقت» وبالبطارية دون قيود.', bg4: 'انضم للرحلة هنا أولاً ثم شغّل التتبع، وأوقفه بعد انتهاء الرحلة.', bgon: '✅ وصل موقع من الخلفية منذ {s} ث', bgoff: 'لم يصل أي موقع من الخلفية بعد', copiedv: 'تم النسخ', snotify: 'إشعارات والتطبيق مغلق', non: '✅ الإشعارات مفعّلة', noff: 'الإشعارات متوقفة', nblocked: '⚠️ محظورة: اسمح بإشعارات هذا الموقع من إعدادات المتصفح', nno: '⚠️ هذا المتصفح لا يدعم الإشعارات', agap: '📏 {n} يبعد {d} عن آخر دراج ({l})' }
+    settings: '⚙️ الإعدادات', slang: 'اللغة', svoice: 'التنبيهات الصوتية', snight: 'الخريطة الليلية', srotate: 'تدوير الخريطة مع اتجاهي', sflash: 'الوميض الأحمر عند SOS', sgap: 'تنبيه المسافة', bgtitle: '📡 العمل في الخلفية', bgintro: 'صفحة الويب لا تستطيع إرسال موقعك عندما يكون الهاتف مقفلاً أو على تطبيق آخر. التطبيق المجاني Traccar Client يقوم بذلك.', bg1: 'ثبّت Traccar Client من Google Play.', bg2: 'انسخ القيمتين أعلاه في خانتي Server URL و Device identifier.', bg3: 'اختر الدقة High والمسافة 0 والفاصل 10، واسمح بالموقع «طوال الوقت» وبالبطارية دون قيود.', bg4: 'انضم للرحلة هنا أولاً ثم شغّل التتبع، وأوقفه بعد انتهاء الرحلة.', bgon: '✅ وصل موقع من الخلفية منذ {s} ث', bgoff: 'لم يصل أي موقع من الخلفية بعد', copiedv: 'تم النسخ', stop: '✋ توقفوا', gather: '🤝 تجمعوا', attention: '⚠️ انتبهوا', say: 'المس زراً أو انطق الكلمة', listening: '🎙️ أستمع… قل: توقفوا، تجمعوا، أو انتبهوا', sent: 'تم الإرسال للمجموعة', snotify: 'إشعارات والتطبيق مغلق', non: '✅ الإشعارات مفعّلة', noff: 'الإشعارات متوقفة', nblocked: '⚠️ محظورة: اسمح بإشعارات هذا الموقع من إعدادات المتصفح', nno: '⚠️ هذا المتصفح لا يدعم الإشعارات', agap: '📏 {n} يبعد {d} عن آخر دراج ({l})' }
 };
 const ICON = { fuel: '⛽', break: '☕', problem: '🔧' };
 let lang = store.get('lang') || (navigator.language || 'en').slice(0, 2);
@@ -366,6 +383,7 @@ function connect() {
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
     if (m.type === 'resolved') return resolved();
+    if (m.type === 'cmd') return called(m);
     if (m.type === 'push') { pushKey = m.key; return subscribe(); }
     state = m; render();
   };
@@ -491,6 +509,7 @@ function render() {
     add('gap', t('agap', { n: ahead.name, d: km(gap), l: last.name }));
   }
 
+  if (call && Date.now() < call.until) alerts.unshift({ key: call.key, text: `${call.name}: ${t(call.cmd)}`, call: true });
   const mine = state.riders.find(r => r.id === id);
   $('bgstate').textContent = mine && mine.bg != null ? t('bgon', { s: mine.bg }) : t('bgoff');
 
@@ -509,7 +528,7 @@ function render() {
   card();
 
   banner(alerts, boss);
-  for (const a of alerts) if (!said.has(a.key)) { speak(a.text); if (a.key.startsWith('sos')) { flash(); navigator.vibrate?.([500, 200, 500]); } else if (a.key === 'gap') navigator.vibrate?.([300, 150, 300]); }
+  for (const a of alerts) if (!a.call && !said.has(a.key)) { speak(a.text); if (a.key.startsWith('sos')) { flash(); navigator.vibrate?.([500, 200, 500]); } else if (a.key === 'gap') navigator.vibrate?.([300, 150, 300]); }
   said = new Set(alerts.map(a => a.key));
   $('grip').textContent = `${$('list').classList.contains('open') ? '▼' : '▲'} ${t('riders')} (${state.riders.length})`;
 }
@@ -523,7 +542,7 @@ function banner(alerts, boss) {
   if (now === bannerKey) return;
   bannerKey = now;
   $('alert').replaceChildren(...alerts.map(a => {
-    const row = document.createElement('div'); row.className = 'a';
+    const row = document.createElement('div'); row.className = a.call ? 'a call' : 'a';
     row.append(el(a.text));
     if (boss && a.rider) {
       const b = document.createElement('button');
@@ -533,6 +552,46 @@ function banner(alerts, boss) {
     return row;
   }));
 }
+// Group calls: stop, gather, attention
+let call;
+function called(m) {
+  call = { cmd: m.cmd, name: m.name, until: Date.now() + 10000, key: 'call' + Date.now() };
+  window.speechSynthesis?.cancel(); // jump the queue of older messages
+  speak(`${t(m.cmd)} ${m.name}`);
+  navigator.vibrate?.(m.cmd === 'stop' ? [700, 200, 700] : [300, 150, 300]);
+  render(); setTimeout(render, 10100);
+}
+const WORDS = { stop: /توقف|وقف|قف|stop|arr[eê]t/i, gather: /تجمع|جمعو|اجتمع|gather|regroup|rassembl/i, attention: /انتبه|نتبهو|حذار|attention|careful|watch/i };
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+let ear;
+function closeCalls() { ear?.abort(); ear = null; $('cmds').classList.remove('open'); }
+function sendCall(cmd) {
+  closeCalls();
+  if (!ws || ws.readyState !== 1) return toast(t('offline'));
+  send({ type: 'cmd', cmd }); toast(`${t('sent')}: ${t(cmd)}`);
+}
+$('talk').onclick = () => {
+  $('cmds').classList.add('open');
+  for (const b of document.querySelectorAll('[data-cmd]')) b.textContent = t(b.dataset.cmd);
+  $('heard').textContent = t('say');
+  if (!Recognition) return;
+  ear?.abort();
+  ear = new Recognition();
+  ear.lang = { en: 'en-US', fr: 'fr-FR', ar: 'ar-MA' }[lang];
+  ear.maxAlternatives = 3;
+  ear.onstart = () => ($('heard').textContent = t('listening'));
+  ear.onresult = e => {
+    const text = Array.from(e.results[0], a => a.transcript).join(' ');
+    const cmd = Object.keys(WORDS).find(k => WORDS[k].test(text));
+    if (cmd) sendCall(cmd); else $('heard').textContent = `“${text}” · ${t('say')}`;
+  };
+  ear.onerror = () => ($('heard').textContent = t('say'));
+  try { ear.start(); } catch {}
+};
+for (const b of document.querySelectorAll('[data-cmd]')) b.onclick = () => sendCall(b.dataset.cmd);
+$('cmdclose').onclick = closeCalls;
+$('cmds').onclick = e => { if (e.target === $('cmds')) closeCalls(); };
+
 function flash() {
   if (!flashOn) return;
   const f = $('flash');
@@ -563,7 +622,7 @@ async function getRoute() {
     const first = !routeLine;
     routeLine = line;
     drawRoute();
-    routeInfo = `${km(r.distance)} · ${Math.max(1, Math.round(r.duration / 60))} ${t('min')}`;
+    routeInfo = `\u2068${km(r.distance)}\u2069 · \u2068${Math.max(1, Math.round(r.duration / 60))} ${t('min')}\u2069`;
     if (first) { setFollow(false); fitTo(line, 30); }
   } catch { if (routing && asked === meetKey) routeInfo = 'noroute'; }
   card();
