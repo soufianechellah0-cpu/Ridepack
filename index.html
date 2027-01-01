@@ -55,6 +55,8 @@ button:active{transform:scale(.93)}
 .tag{font-size:11px;font-weight:700;background:#11141ce6;color:#fff;border-radius:8px;padding:2px 7px;white-space:nowrap;position:absolute;top:42px;left:50%;transform:translateX(-50%)}
 .flag{font-size:34px;line-height:40px;filter:drop-shadow(0 3px 4px #0008)}
 .pinbox{width:40px;height:40px}
+.pin.alarm{animation:pulse 1s infinite}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-inline-end:8px;background:#16a34a}.dot.off{background:#e11d2e}
 .maplibregl-ctrl-bottom-left,.maplibregl-ctrl-bottom-right{display:none}
 #credit{position:absolute;z-index:998;left:8px;right:70px;bottom:calc(100% + 100px);font-size:10px;color:#fff;text-shadow:0 0 3px #000}
 #alert .a{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:2px 0}
@@ -140,6 +142,8 @@ body{background:radial-gradient(circle at 15% 20%,#ff7a0055,transparent 45%),rad
     <div id="panel" class="glass">
       <div class="set"><b data-t="settings"></b><button id="close">✕</button></div>
       <label class="set"><span data-t="slang"></span><select class="lang"><option value="en">English</option><option value="fr">Français</option><option value="ar">العربية</option></select></label>
+      <label class="set"><span data-t="snotify"></span><input type="checkbox" id="notify"></label>
+      <p id="notifystate"></p>
       <label class="set"><span data-t="svoice"></span><input type="checkbox" id="voice"></label>
       <label class="set"><span data-t="snight"></span><input type="checkbox" id="night"></label>
       <label class="set"><span data-t="srotate"></span><input type="checkbox" id="rotate"></label>
@@ -183,7 +187,7 @@ const T = {
     sweep: 'Sweep', mksweep: '🧹 Make sweep (last rider)', unsweep: 'Remove sweep', stopped: 'Stopped {m} min', astopped: '{n} has stopped',
     resolve: '✓ Cancel problem', resolveq: 'Cancel the alert for {n}? Only after checking they are safe.', cleared: 'The leader cancelled your alert', alone: 'No friends yet. Tap 🔗 to invite',
     remove: 'Remove the meeting point for everyone?', leave: 'Leave the ride and stop sharing?', badcode: 'A ride code is 6 letters or numbers', copied: 'Link copied', invite: 'Join my ride',
-    settings: '⚙️ Settings', slang: 'Language', svoice: 'Voice alerts', snight: 'Night map', srotate: 'Rotate map with my direction', sflash: 'Red flash on SOS', sgap: 'Distance alert', bgtitle: '📡 Background tracking', bgintro: 'A web page cannot send your position while the phone is locked or in another app. The free app Traccar Client can do it for you.', bg1: 'Install Traccar Client from Google Play.', bg2: 'Copy the two values above into its Server URL and Device identifier.', bg3: 'Set accuracy High, distance 0, interval 10, and allow location all the time and unrestricted battery.', bg4: 'Join your ride here first, then switch tracking on. Switch it off after the ride.', bgon: '✅ Background position received {s}s ago', bgoff: 'No background position received yet', copiedv: 'Copied', agap: '📏 {n} is {d} from the last rider ({l})' },
+    settings: '⚙️ Settings', slang: 'Language', svoice: 'Voice alerts', snight: 'Night map', srotate: 'Rotate map with my direction', sflash: 'Red flash on SOS', sgap: 'Distance alert', bgtitle: '📡 Background tracking', bgintro: 'A web page cannot send your position while the phone is locked or in another app. The free app Traccar Client can do it for you.', bg1: 'Install Traccar Client from Google Play.', bg2: 'Copy the two values above into its Server URL and Device identifier.', bg3: 'Set accuracy High, distance 0, interval 10, and allow location all the time and unrestricted battery.', bg4: 'Join your ride here first, then switch tracking on. Switch it off after the ride.', bgon: '✅ Background position received {s}s ago', bgoff: 'No background position received yet', copiedv: 'Copied', snotify: 'Notifications when the app is closed', non: '✅ Notifications on', noff: 'Notifications off', nblocked: '⚠️ Blocked: allow notifications for this site in your browser settings', nno: '⚠️ This browser cannot show notifications', agap: '📏 {n} is {d} from the last rider ({l})' },
   fr: { name: 'Votre nom', code: 'Code de balade (vide = nouvelle)', start: 'Démarrer / Rejoindre',
     privacy: 'Votre position en direct est visible par toute personne ayant le code. Gardez cet écran ouvert en roulant, téléphone fixé.',
     ride: 'Balade', offline: '⚠️ Pas de connexion, nouvel essai', sharing: 'Position partagée', waiting: 'Attente du GPS', nogps: '⚠️ Pas de GPS sur cet appareil', allow: '⚠️ Autorisez la localisation', gpslost: '⚠️ Signal GPS perdu',
@@ -194,7 +198,7 @@ const T = {
     sweep: 'Serre-file', mksweep: '🧹 Nommer serre-file', unsweep: 'Retirer le serre-file', stopped: 'Arrêté depuis {m} min', astopped: '{n} s’est arrêté',
     resolve: '✓ Annuler le problème', resolveq: 'Annuler l’alerte de {n} ? Seulement après avoir vérifié qu’il va bien.', cleared: 'Le chef a annulé votre alerte', alone: 'Pas encore d’amis. Touchez 🔗 pour inviter',
     remove: 'Supprimer le point pour tout le monde ?', leave: 'Quitter la balade et arrêter le partage ?', badcode: 'Le code comporte 6 lettres ou chiffres', copied: 'Lien copié', invite: 'Rejoins ma balade',
-    settings: '⚙️ Réglages', slang: 'Langue', svoice: 'Alertes vocales', snight: 'Carte de nuit', srotate: 'Tourner la carte selon ma direction', sflash: 'Flash rouge SOS', sgap: 'Alerte de distance', bgtitle: '📡 Suivi en arrière-plan', bgintro: 'Une page web ne peut pas envoyer votre position quand le téléphone est verrouillé ou sur une autre appli. L’appli gratuite Traccar Client peut le faire.', bg1: 'Installez Traccar Client depuis Google Play.', bg2: 'Copiez les deux valeurs ci-dessus dans Server URL et Device identifier.', bg3: 'Précision High, distance 0, intervalle 10, localisation « toujours » et batterie sans restriction.', bg4: 'Rejoignez d’abord la balade ici, puis activez le suivi. Désactivez-le après la balade.', bgon: '✅ Position en arrière-plan reçue il y a {s}s', bgoff: 'Aucune position en arrière-plan reçue', copiedv: 'Copié', agap: '📏 {n} est à {d} du dernier motard ({l})' },
+    settings: '⚙️ Réglages', slang: 'Langue', svoice: 'Alertes vocales', snight: 'Carte de nuit', srotate: 'Tourner la carte selon ma direction', sflash: 'Flash rouge SOS', sgap: 'Alerte de distance', bgtitle: '📡 Suivi en arrière-plan', bgintro: 'Une page web ne peut pas envoyer votre position quand le téléphone est verrouillé ou sur une autre appli. L’appli gratuite Traccar Client peut le faire.', bg1: 'Installez Traccar Client depuis Google Play.', bg2: 'Copiez les deux valeurs ci-dessus dans Server URL et Device identifier.', bg3: 'Précision High, distance 0, intervalle 10, localisation « toujours » et batterie sans restriction.', bg4: 'Rejoignez d’abord la balade ici, puis activez le suivi. Désactivez-le après la balade.', bgon: '✅ Position en arrière-plan reçue il y a {s}s', bgoff: 'Aucune position en arrière-plan reçue', copiedv: 'Copié', snotify: 'Notifications application fermée', non: '✅ Notifications activées', noff: 'Notifications désactivées', nblocked: '⚠️ Bloquées : autorisez les notifications de ce site dans le navigateur', nno: '⚠️ Ce navigateur ne peut pas afficher de notifications', agap: '📏 {n} est à {d} du dernier motard ({l})' },
   ar: { name: 'اسمك', code: 'رمز الرحلة (فارغ = رحلة جديدة)', start: 'ابدأ / انضم للرحلة',
     privacy: 'موقعك المباشر يظهر لكل من لديه رمز الرحلة. أبقِ الشاشة مفتوحة أثناء القيادة مع تثبيت الهاتف.',
     ride: 'الرحلة', offline: '⚠️ لا يوجد اتصال، جارٍ المحاولة', sharing: 'يتم مشاركة موقعك', waiting: 'في انتظار GPS', nogps: '⚠️ لا يوجد GPS في هذا الجهاز', allow: '⚠️ اسمح بالوصول إلى الموقع', gpslost: '⚠️ انقطعت إشارة GPS',
@@ -205,7 +209,7 @@ const T = {
     sweep: 'الدراج الأخير', mksweep: '🧹 تعيينه دراجاً أخيراً', unsweep: 'إلغاء دور الأخير', stopped: 'متوقف منذ {m} د', astopped: '{n} توقف',
     resolve: '✓ إلغاء المشكلة', resolveq: 'إلغاء تنبيه {n}؟ فقط بعد التأكد من سلامته.', cleared: 'قام القائد بإلغاء تنبيهك', alone: 'لا يوجد أصدقاء بعد. المس 🔗 للدعوة',
     remove: 'حذف نقطة التجمع للجميع؟', leave: 'مغادرة الرحلة وإيقاف المشاركة؟', badcode: 'رمز الرحلة من 6 أحرف أو أرقام', copied: 'تم نسخ الرابط', invite: 'انضم إلى رحلتي',
-    settings: '⚙️ الإعدادات', slang: 'اللغة', svoice: 'التنبيهات الصوتية', snight: 'الخريطة الليلية', srotate: 'تدوير الخريطة مع اتجاهي', sflash: 'الوميض الأحمر عند SOS', sgap: 'تنبيه المسافة', bgtitle: '📡 العمل في الخلفية', bgintro: 'صفحة الويب لا تستطيع إرسال موقعك عندما يكون الهاتف مقفلاً أو على تطبيق آخر. التطبيق المجاني Traccar Client يقوم بذلك.', bg1: 'ثبّت Traccar Client من Google Play.', bg2: 'انسخ القيمتين أعلاه في خانتي Server URL و Device identifier.', bg3: 'اختر الدقة High والمسافة 0 والفاصل 10، واسمح بالموقع «طوال الوقت» وبالبطارية دون قيود.', bg4: 'انضم للرحلة هنا أولاً ثم شغّل التتبع، وأوقفه بعد انتهاء الرحلة.', bgon: '✅ وصل موقع من الخلفية منذ {s} ث', bgoff: 'لم يصل أي موقع من الخلفية بعد', copiedv: 'تم النسخ', agap: '📏 {n} يبعد {d} عن آخر دراج ({l})' }
+    settings: '⚙️ الإعدادات', slang: 'اللغة', svoice: 'التنبيهات الصوتية', snight: 'الخريطة الليلية', srotate: 'تدوير الخريطة مع اتجاهي', sflash: 'الوميض الأحمر عند SOS', sgap: 'تنبيه المسافة', bgtitle: '📡 العمل في الخلفية', bgintro: 'صفحة الويب لا تستطيع إرسال موقعك عندما يكون الهاتف مقفلاً أو على تطبيق آخر. التطبيق المجاني Traccar Client يقوم بذلك.', bg1: 'ثبّت Traccar Client من Google Play.', bg2: 'انسخ القيمتين أعلاه في خانتي Server URL و Device identifier.', bg3: 'اختر الدقة High والمسافة 0 والفاصل 10، واسمح بالموقع «طوال الوقت» وبالبطارية دون قيود.', bg4: 'انضم للرحلة هنا أولاً ثم شغّل التتبع، وأوقفه بعد انتهاء الرحلة.', bgon: '✅ وصل موقع من الخلفية منذ {s} ث', bgoff: 'لم يصل أي موقع من الخلفية بعد', copiedv: 'تم النسخ', snotify: 'إشعارات والتطبيق مغلق', non: '✅ الإشعارات مفعّلة', noff: 'الإشعارات متوقفة', nblocked: '⚠️ محظورة: اسمح بإشعارات هذا الموقع من إعدادات المتصفح', nno: '⚠️ هذا المتصفح لا يدعم الإشعارات', agap: '📏 {n} يبعد {d} عن آخر دراج ({l})' }
 };
 const ICON = { fuel: '⛽', break: '☕', problem: '🔧' };
 let lang = store.get('lang') || (navigator.language || 'en').slice(0, 2);
@@ -237,6 +241,7 @@ $('join').onsubmit = e => {
   history.replaceState(0, '', '?ride=' + code);
   $('join').style.display = 'none'; $('ride').style.display = 'flex';
   startMap();
+  askNotify();
   connect(); gps(); wake();
 };
 
@@ -332,12 +337,36 @@ function drawMap() {
 const send = m => ws && ws.readyState === 1 && ws.send(JSON.stringify(m));
 const sendPos = () => pos && send({ type: 'pos', ...pos });
 
+// Notifications while the app is closed: a small service worker receives them
+let pushKey, notifyOn = store.get('notify') !== '0';
+const canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const askNotify = () => { if (canPush && notifyOn && Notification.permission === 'default') return Notification.requestPermission().then(subscribe); };
+function notifyState() {
+  $('notifystate').textContent = t(!canPush ? 'nno' : Notification.permission === 'denied' ? 'nblocked' : notifyOn && Notification.permission === 'granted' ? 'non' : 'noff');
+}
+const bytes = text => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+async function subscribe() {
+  notifyState();
+  if (!canPush || !pushKey) return;
+  try {
+    await navigator.serviceWorker.register('/sw.js');
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    // The server makes a new key each time it restarts
+    if (sub && new Uint8Array(sub.options.applicationServerKey).join() !== bytes(pushKey).join()) { await sub.unsubscribe(); sub = null; }
+    if (!notifyOn || Notification.permission !== 'granted') return send({ type: 'sub', endpoint: '', lang, gap: gapLimit });
+    sub = sub || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(pushKey) });
+    send({ type: 'sub', endpoint: sub.endpoint, lang, gap: gapLimit });
+  } catch { $('notifystate').textContent = t('nno'); }
+}
+
 function connect() {
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
   ws.onopen = () => { send({ type: 'join', code, id, name, key }); sendPos(); if (sos) send({ type: 'sos', on: true }); if (myStatus) send({ type: 'status', value: myStatus }); status(); };
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
     if (m.type === 'resolved') return resolved();
+    if (m.type === 'push') { pushKey = m.key; return subscribe(); }
     state = m; render();
   };
   ws.onclose = () => { if (!left) { status(); setTimeout(connect, 3000); } };
@@ -417,9 +446,11 @@ function render() {
     if (r.sos) { text = '🆘 SOS · ' + text; cls = 'bad'; if (!me) add('sos' + r.id, t('asos', { n: r.name }), true, r); }
     if (r.lat != null) {
       seen[r.id] = 1;
-      const color = r.sos ? '#e00' : lost ? '#999' : me ? '#06f' : r.leader ? '#f60' : '#093';
+      const color = lost ? '#e11d2e' : '#16a34a';
       const pin = el(r.sos ? '🆘' : ICON[r.status] || (r.name[0] || '?').toUpperCase(), 'pin');
       pin.style.background = color;
+      if (me) pin.style.borderColor = '#60a5fa'; // my own pin has a blue ring
+      if (r.sos) pin.classList.add('alarm');
       const box = document.createElement('div'); box.append(pin, el((r.leader ? '⭐ ' : r.sweep ? '🧹 ' : '') + r.name, 'tag'));
       box.className = 'pinbox';
       const m = marks[r.id] || (marks[r.id] = marker(document.createElement('div'), r));
@@ -427,7 +458,9 @@ function render() {
       m.setLngLat(ll(r));
     }
     const row = document.createElement('div'); row.className = 'r';
-    row.append(el(r.name + (me ? ` (${t('you')})` : '')), el(text, cls));
+    const who = el(r.name + (me ? ` (${t('you')})` : ''));
+    who.prepend(el('', !r.online || (r.lat != null && r.age > STALE) ? 'dot off' : 'dot'));
+    row.append(who, el(text, cls));
     if (!me && (r.sos || r.status) && boss) {
       const b = document.createElement('button');
       b.className = 'clear'; b.textContent = t('resolve');
@@ -611,8 +644,9 @@ check('rotate', rotateOn, v => {
 });
 check('flashon', flashOn, v => { flashOn = v; store.set('flash', v ? '1' : '0'); });
 $('gap').value = gapLimit;
-$('gap').onchange = () => { gapLimit = +$('gap').value; store.set('gap', gapLimit); render(); };
-$('gear').onclick = () => $('settings').classList.add('open');
+$('gap').onchange = () => { gapLimit = +$('gap').value; store.set('gap', gapLimit); subscribe(); render(); };
+check('notify', notifyOn, v => { notifyOn = v; store.set('notify', v ? '1' : '0'); if (v) askNotify(); subscribe(); });
+$('gear').onclick = () => { notifyState(); $('settings').classList.add('open'); };
 $('close').onclick = () => $('settings').classList.remove('open');
 $('settings').onclick = e => { if (e.target === $('settings')) $('settings').classList.remove('open'); };
 $('bgurl').textContent = location.origin + '/track';
@@ -630,7 +664,7 @@ function applyLang() {
   $('sos').textContent = t(sos ? 'ok' : 'sos');
   if (code) { status(gpsNote); if (routing) { routeAt = 0; } render(); }
 }
-for (const s of document.querySelectorAll('.lang')) s.onchange = () => { lang = s.value; store.set('lang', lang); applyLang(); };
+for (const s of document.querySelectorAll('.lang')) s.onchange = () => { lang = s.value; store.set('lang', lang); applyLang(); notifyState(); subscribe(); };
 applyLang();
 // SOS needs a 1.2 second hold, so a bump or a glove brush does not trigger it
 let holdTimer;

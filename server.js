@@ -23,6 +23,20 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': assets[url][0] });
     return res.end(assets[url][1]);
   }
+  if (url === '/sw.js') {
+    res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
+    return res.end(SW);
+  }
+  if (url === '/pending' && req.method === 'POST') {
+    let body = '';
+    req.on('data', d => { body += d; if (body.length > 4096) req.destroy(); });
+    req.on('end', () => {
+      let list = [];
+      try { list = pending(body); } catch {}
+      res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(list));
+    });
+    return;
+  }
   if (url === '/track') {
     let body = '';
     req.on('data', d => { body += d; if (body.length > 65536) req.destroy(); });
@@ -43,6 +57,97 @@ const num = (v, min, max) => typeof v === 'number' && v >= min && v <= max;
 const point = m => num(m.lat, -90, 90) && num(m.lng, -180, 180);
 
 const BG_FRESH = 180e3; // a background tracker counts as online this long after its last report
+
+// ---- Notifications that arrive while the app is closed (Web Push) ----
+const crypto = require('crypto');
+const vapid = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+const jwk = vapid.publicKey.export({ format: 'jwk' });
+const PUSH_KEY = Buffer.concat([Buffer.from([4]), Buffer.from(jwk.x, 'base64url'), Buffer.from(jwk.y, 'base64url')]).toString('base64url');
+// Only real browser push services, so nobody can make this server call other addresses
+const PUSH_HOSTS = /(^|\.)(fcm\.googleapis\.com|push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com)$/;
+const pushAllowed = url => {
+  try { const u = new URL(url); return u.protocol === 'https:' && !u.port && PUSH_HOSTS.test(u.hostname); } catch { return false; }
+};
+const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+
+const TEXT = {
+  en: { sos: '🆘 {n} needs help', ok: '✅ {n}: alert ended', fuel: '⛽ {n} needs fuel', break: '☕ {n} is taking a break', problem: '🔧 {n} has a problem', gap: '📏 {n} is {d} from the last rider ({l})', meet: '📍 New meeting point set' },
+  fr: { sos: '🆘 {n} a besoin d’aide', ok: '✅ {n} : alerte terminée', fuel: '⛽ {n} a besoin d’essence', break: '☕ {n} fait une pause', problem: '🔧 {n} a un problème', gap: '📏 {n} est à {d} du dernier motard ({l})', meet: '📍 Nouveau point de rendez-vous' },
+  ar: { sos: '🆘 {n} يحتاج إلى المساعدة', ok: '✅ {n}: انتهى التنبيه', fuel: '⛽ {n} يحتاج إلى وقود', break: '☕ {n} في استراحة', problem: '🔧 {n} لديه مشكلة', gap: '📏 {n} يبعد {d} عن آخر دراج ({l})', meet: '📍 تم تحديد نقطة تجمع جديدة' }
+};
+
+// The push itself is empty: the phone then asks /pending for the text
+function push(r, type, tag, vars = {}) {
+  if (!r.sub) return;
+  const body = TEXT[r.lang || 'en'][type].replace(/\{(\w)\}/g, (_, k) => vars[k]);
+  r.queue = [...(r.queue || []).filter(q => q.tag !== tag), { tag, body, urgent: type === 'sos', lang: r.lang || 'en' }].slice(-5);
+  const url = r.sub;
+  const data = b64({ typ: 'JWT', alg: 'ES256' }) + '.' +
+    b64({ aud: new URL(url).origin, exp: Math.floor(Date.now() / 1000) + 43200, sub: 'https://ridepack-kenitra.bonto.page' });
+  const sig = crypto.sign('sha256', Buffer.from(data), { key: vapid.privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url');
+  fetch(url, { method: 'POST', headers: { TTL: '600', Urgency: 'high', Authorization: `vapid t=${data}.${sig}, k=${PUSH_KEY}` }, signal: AbortSignal.timeout(10000) })
+    .then(res => { if ((res.status === 404 || res.status === 410) && r.sub === url) r.sub = null; })
+    .catch(() => {});
+}
+const tellOthers = (ride, from, type, tag) => {
+  for (const [id, r] of ride.riders) if (id !== from) push(r, type, tag, { n: ride.riders.get(from)?.name });
+};
+
+function metres(a, b) {
+  return Math.hypot(a.lat - b.lat, (a.lng - b.lng) * Math.cos(a.lat * Math.PI / 180)) * 111320;
+}
+// Same rule as on screen: the last rider is the sweep, or else the farthest from the leader
+function checkGap(ride) {
+  const now = Date.now();
+  const live = [...ride.riders].filter(([, r]) => r.lat != null && now - r.seen < 60e3);
+  const leader = [...ride.riders.values()].find(r => r.leader && r.lat != null);
+  const last = live.find(([id]) => id === ride.sweep) ||
+    (leader && live.filter(([, r]) => !r.leader).sort((a, b) => metres(b[1], leader) - metres(a[1], leader))[0]);
+  if (!last) return;
+  const ahead = live.filter(x => x !== last).sort((a, b) => metres(b[1], last[1]) - metres(a[1], last[1]))[0];
+  if (!ahead) return;
+  const gap = metres(ahead[1], last[1]);
+  for (const r of ride.riders.values()) {
+    const limit = r.gap || 1000;
+    if (gap > limit && !r.stretched) {
+      r.stretched = true;
+      push(r, 'gap', 'gap', { n: ahead[1].name, l: last[1].name, d: (gap / 1000).toFixed(1) + ' km' });
+    } else if (gap < limit * 0.9) r.stretched = false;
+  }
+}
+
+function pending(body) {
+  const { endpoint } = JSON.parse(body);
+  if (typeof endpoint !== 'string') return [];
+  for (const ride of rides.values()) for (const r of ride.riders.values()) if (r.sub === endpoint) {
+    const q = r.queue || [];
+    r.queue = [];
+    return q;
+  }
+  return [];
+}
+
+const SW = `self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('push', e => e.waitUntil((async () => {
+  const windows = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+  let list = [];
+  try {
+    const sub = await self.registration.pushManager.getSubscription();
+    list = await (await fetch('/pending', { method: 'POST', body: JSON.stringify({ endpoint: sub.endpoint }) })).json();
+  } catch {}
+  // The open app already shows and speaks its own alerts
+  if (windows.some(w => w.visibilityState === 'visible')) return;
+  if (!list.length) list = [{ tag: 'ride', body: 'RidePack' }];
+  await Promise.all(list.map(a => self.registration.showNotification('RidePack', {
+    body: a.body, tag: a.tag, renotify: true, icon: '/icon-192.png', badge: '/icon-192.png',
+    lang: a.lang, dir: a.lang === 'ar' ? 'rtl' : 'auto',
+    requireInteraction: !!a.urgent, vibrate: a.urgent ? [600, 200, 600, 200, 600] : [300, 150, 300]
+  })));
+})()));
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(w => w[0] ? w[0].focus() : clients.openWindow('/')));
+});`;
 
 function moveRider(r, lat, lng) {
   // "Moved" means more than about 40 m from where the rider was last counted as moving
@@ -73,6 +178,7 @@ function track(params, body) {
     if (when < r.fixAt) continue;
     r.fixAt = when || Date.now(); r.bgAt = Date.now();
     moveRider(r, lat, lng);
+    checkGap(ride);
     broadcast(code);
   }
 }
@@ -111,27 +217,54 @@ wss.on('connection', ws => {
       const key = /^[a-z0-9]{16,32}$/.test(m.key) ? m.key : undefined;
       ride.riders.set(id, { ...old, ws, leader, key, name: String(m.name || 'Rider').slice(0, 20) });
       if (old && old.resolved) { ride.riders.get(m.id).resolved = false; ws.send('{"type":"resolved"}'); }
+      ws.send(JSON.stringify({ type: 'push', key: PUSH_KEY }));
       return broadcast(code);
     }
     const ride = rides.get(code);
     const me = ride && ride.riders.get(id);
     if (!me || me.ws !== ws) return;
-    if (m.type === 'pos' && point(m)) moveRider(me, m.lat, m.lng);
+    if (m.type === 'pos' && point(m)) { moveRider(me, m.lat, m.lng); checkGap(ride); }
+    else if (m.type === 'sub') {
+      if (typeof m.endpoint !== 'string' || m.endpoint.length > 1000 || !pushAllowed(m.endpoint)) me.sub = null;
+      else {
+        // One phone, one rider: drop it from any earlier ride
+        for (const other of rides.values()) for (const r of other.riders.values()) if (r.sub === m.endpoint) r.sub = null;
+        me.sub = m.endpoint;
+      }
+      me.lang = Object.hasOwn(TEXT, m.lang) ? m.lang : 'en';
+      me.gap = [500, 1000, 2000].includes(m.gap) ? m.gap : 1000;
+      return;
+    }
     else if (m.type === 'sweep') {
       if (!me.leader || m.rider === id || !ride.riders.has(m.rider)) return;
       ride.sweep = ride.sweep === m.rider ? null : m.rider;
     }
-    else if (m.type === 'sos') me.sos = !!m.on;
-    else if (m.type === 'status') me.status = ['fuel', 'break', 'problem'].includes(m.value) ? m.value : null;
+    else if (m.type === 'sos') {
+      if (me.sos !== !!m.on) tellOthers(ride, id, m.on ? 'sos' : 'ok', 'sos' + id);
+      me.sos = !!m.on;
+    }
+    else if (m.type === 'status') {
+      const value = ['fuel', 'break', 'problem'].includes(m.value) ? m.value : null;
+      if (value !== (me.status || null)) {
+        if (value) tellOthers(ride, id, value, 'status' + id);
+        else if (me.status) tellOthers(ride, id, 'ok', 'status' + id);
+      }
+      me.status = value;
+    }
     else if (m.type === 'resolve') {
       // Only the leader can clear another rider's SOS or problem
       const r = me.leader && ride.riders.get(m.rider);
       if (!r) return;
+      if (r.sos) tellOthers(ride, m.rider, 'ok', 'sos' + m.rider);
+      if (r.status) tellOthers(ride, m.rider, 'ok', 'status' + m.rider);
       r.sos = false; r.status = null;
       if (r.ws.readyState === 1) r.ws.send('{"type":"resolved"}');
       else r.resolved = true; // tell them when they reconnect
     }
-    else if (m.type === 'meet') ride.meet = point(m) ? { lat: m.lat, lng: m.lng } : null;
+    else if (m.type === 'meet') {
+      ride.meet = point(m) ? { lat: m.lat, lng: m.lng } : null;
+      if (ride.meet) tellOthers(ride, id, 'meet', 'meet');
+    }
     else if (m.type === 'leave') {
       ride.riders.delete(id); ws.close();
       const next = ride.riders.values().next().value;
